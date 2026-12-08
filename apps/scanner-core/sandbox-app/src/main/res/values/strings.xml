@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">CivicCare Co-Pay</string>
+    <string name="legacy_insurance_title">Insurance Card (Legacy XML)</string>
+</resources>

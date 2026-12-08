@@ -1,0 +1,30 @@
+{
+  "name": "CivicCare Authenticated Member Portal",
+  "steps": [
+    {
+      "action": "deepLink",
+      "uri": "taplint://login"
+    },
+    {
+      "action": "typeText",
+      "targetId": "login_email_input",
+      "valueEnv": "TAPLINT_DEMO_EMAIL"
+    },
+    {
+      "action": "typeText",
+      "targetId": "login_password_input",
+      "valueEnv": "TAPLINT_DEMO_PASS",
+      "secret": true
+    },
+    {
+      "action": "tapId",
+      "resourceId": "login_submit_btn"
+    },
+    {
+      "action": "waitForText",
+      "text": "Member Benefits Portal",
+      "timeoutMs": 6000
+    }
+  ],
+  "seedDeepLinks": []
+}

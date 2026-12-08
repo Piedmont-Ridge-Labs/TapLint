@@ -1,0 +1,108 @@
+name: TapLint Release Publisher
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag to build and publish (e.g. v0.1.0)'
+        required: true
+        type: string
+      update_v1_tag:
+        description: 'Update floating v1 major tag to point at this release'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    name: Build Crawler APKs & CLI Tarball + Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/scanner-core/taplint-cli/package-lock.json
+
+      - name: Build & test taplint-cli
+        working-directory: apps/scanner-core/taplint-cli
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Build prebuilt crawler APKs
+        working-directory: apps/scanner-core
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :crawler-androidTest:assembleDebug :crawler-androidTest:assembleDebugAndroidTest
+
+      - name: Stage release bundle and SHA-256 checksums
+        run: |
+          mkdir -p dist-release
+          cp apps/scanner-core/crawler-androidTest/build/outputs/apk/debug/crawler-androidTest-debug.apk dist-release/
+          cp apps/scanner-core/crawler-androidTest/build/outputs/apk/androidTest/debug/crawler-androidTest-debug-androidTest.apk dist-release/
+          npm pack ./apps/scanner-core/taplint-cli --pack-destination dist-release
+          (cd dist-release && sha256sum crawler-androidTest-debug.apk crawler-androidTest-debug-androidTest.apk taplint-cli-*.tgz > SHA256SUMS.txt)
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -f "$TAG" HEAD
+            git push origin "$TAG" --force
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/* --clobber
+          else
+            gh release create "$TAG" dist-release/* \
+              --title "TapLint ${TAG}" \
+              --notes "Prebuilt TapLint Android black-box crawler APKs and taplint-cli package for \`uses: piedmontridgelabs/taplint@v1\`."
+          fi
+
+      - name: Update floating v1 major tag
+        if: ${{ github.event_name == 'push' || github.event.inputs.update_v1_tag == true }}
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f v1 "${TAG}^{commit}" || git tag -f v1 HEAD
+          git push origin v1 --force

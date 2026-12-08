@@ -1,0 +1,329 @@
+name: 'TapLint Android WCAG 2.1 AA Scanner'
+description: 'Automated black-box Android accessibility & WCAG 2.1 Level AA compliance CI scanner with 200% font-scale diffing, verbatim patches, SARIF 2.1.0, and synced video replays.'
+author: 'Piedmont Ridge Labs (taplint.dev)'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  apk:
+    description: 'Path to the debug or release Android APK to scan'
+    required: true
+  package:
+    description: 'Target Android package ID (auto-detected from APK via aapt2 when omitted)'
+    required: false
+    default: ''
+  source-dir:
+    description: 'Root Android source directory for .kt/.kts/.java/.xml mapping and verbatim patches'
+    required: false
+    default: ''
+  source-prefix:
+    description: 'Repo-root-relative path prefix for SARIF artifact URIs (auto-inferred from source-dir when omitted)'
+    required: false
+    default: ''
+  pre-crawl:
+    description: 'Path to pre-crawl JSON recipe (e.g. authenticated login flow using env secrets)'
+    required: false
+    default: ''
+  seed-deep-links:
+    description: 'Comma-separated deep-link URIs to seed into crawler exploration'
+    required: false
+    default: ''
+  baseline:
+    description: 'Path to baseline TapLint report.json so CI fails only on new regressions'
+    required: false
+    default: ''
+  fail-on:
+    description: 'Minimum severity threshold to fail the build (any | serious | critical)'
+    required: false
+    default: 'any'
+  check-orientation:
+    description: 'Enable Pass 1 landscape orientation check (WCAG 1.3.4)'
+    required: false
+    default: 'false'
+  max-taps:
+    description: 'Maximum BFS tap budget per scan pass (1.0x and 2.0x)'
+    required: false
+    default: '20'
+  record-video:
+    description: 'Record MP4 screen videos with synced 60fps tap-ripple overlay data'
+    required: false
+    default: 'true'
+  out-dir:
+    description: 'Output directory for reports, annotated PNGs, SARIF, and crawl videos'
+    required: false
+    default: 'taplint-output'
+  api-level:
+    description: 'Android emulator API level (34 or 35 recommended for Compose semantics)'
+    required: false
+    default: '35'
+  release-repo:
+    description: 'GitHub repository hosting prebuilt TapLint crawler APK releases'
+    required: false
+    default: 'piedmontridgelabs/taplint'
+  release-tag:
+    description: 'Release tag for prebuilt crawler APKs (e.g. latest or v0.1.0)'
+    required: false
+    default: 'latest'
+  crawler-source:
+    description: 'Where to resolve crawler APKs: auto | release | source'
+    required: false
+    default: 'auto'
+  crawler-apk:
+    description: 'Optional explicit path to crawler-androidTest-debug.apk'
+    required: false
+    default: ''
+  crawler-test-apk:
+    description: 'Optional explicit path to crawler-androidTest-debug-androidTest.apk'
+    required: false
+    default: ''
+  artifact-name:
+    description: 'Workflow artifact name for uploaded reports, videos, and SARIF'
+    required: false
+    default: 'taplint-wcag-audit'
+  post-pr-comment:
+    description: 'Post or update sticky WCAG compliance comment on pull requests'
+    required: false
+    default: 'true'
+  post-inline-comments:
+    description: 'Post individual inline PR review comments with GitHub commit suggestions on changed lines'
+    required: false
+    default: 'true'
+  upload-artifacts:
+    description: 'Upload audit artifacts (report.json, audit-report.html, taplint.sarif, annotated/, videos/)'
+    required: false
+    default: 'true'
+  upload-sarif:
+    description: 'Upload taplint.sarif to GitHub Code Scanning'
+    required: false
+    default: 'true'
+  fail-build:
+    description: 'Fail the workflow step when blocking WCAG violations are detected'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'GitHub token for PR comments and private release downloads'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  status:
+    description: 'PASSED or FAILED overall gate status'
+    value: ${{ steps.summary.outputs.status }}
+  readiness-score:
+    description: 'TapLint accessibility readiness score (0-100)'
+    value: ${{ steps.summary.outputs.readiness-score }}
+  violations-count:
+    description: 'Total WCAG 2.1 Level AA findings detected'
+    value: ${{ steps.summary.outputs.violations-count }}
+  blocking-count:
+    description: 'Number of blocking findings after baseline & fail-on filtering'
+    value: ${{ steps.summary.outputs.blocking-count }}
+  report-json:
+    description: 'Path to generated report.json'
+    value: ${{ steps.summary.outputs.report-json }}
+  audit-html:
+    description: 'Path to standalone VPAT 2.5 audit-report.html'
+    value: ${{ steps.summary.outputs.audit-html }}
+  sarif-file:
+    description: 'Path to generated taplint.sarif'
+    value: ${{ steps.summary.outputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Enable KVM group permissions (Linux KVM runners)
+      shell: bash
+      run: |
+        if [ -e /dev/kvm ]; then
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --name-match=kvm || true
+          sudo chmod 666 /dev/kvm || true
+        fi
+
+    - name: Set up Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Cache TapLint CLI dependencies
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.action_path }}/apps/scanner-core/taplint-cli/node_modules
+        key: ${{ runner.os }}-taplint-cli-${{ github.action_ref || inputs.release-tag }}
+
+    - name: Install and build TapLint CLI
+      shell: bash
+      run: |
+        CLI_DIR="${{ github.action_path }}/apps/scanner-core/taplint-cli"
+        if [ ! -d "${CLI_DIR}/node_modules" ]; then
+          npm ci --prefix "$CLI_DIR"
+        fi
+        npm run build --prefix "$CLI_DIR"
+
+    - name: Cache prebuilt TapLint crawler APKs
+      if: ${{ inputs.crawler-source != 'source' }}
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/taplint-crawler
+        key: taplint-crawler-${{ inputs.release-repo }}-${{ inputs.release-tag }}
+
+    - name: Resolve black-box crawler APKs
+      id: crawler
+      shell: bash
+      env:
+        TAPLINT_ACTION_PATH: ${{ github.action_path }}
+        TAPLINT_CRAWLER_SOURCE: ${{ inputs.crawler-source }}
+        TAPLINT_RELEASE_REPO: ${{ inputs.release-repo }}
+        TAPLINT_RELEASE_TAG: ${{ inputs.release-tag }}
+        TAPLINT_CRAWLER_APK: ${{ inputs.crawler-apk }}
+        TAPLINT_CRAWLER_TEST_APK: ${{ inputs.crawler-test-apk }}
+        TAPLINT_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/scripts/action-resolve-crawler.sh"
+
+    - name: Run headless Android WCAG 2.1 Level AA scan (1.0x + 2.0x)
+      uses: reactivecircus/android-emulator-runner@v2
+      env:
+        TAPLINT_ACTION_PATH: ${{ github.action_path }}
+        TAPLINT_APK: ${{ inputs.apk }}
+        TAPLINT_CRAWLER_APK: ${{ steps.crawler.outputs.crawler-apk }}
+        TAPLINT_CRAWLER_TEST_APK: ${{ steps.crawler.outputs.crawler-test-apk }}
+        TAPLINT_PACKAGE: ${{ inputs.package }}
+        TAPLINT_SOURCE_DIR: ${{ inputs.source-dir }}
+        TAPLINT_SOURCE_PREFIX: ${{ inputs.source-prefix }}
+        TAPLINT_PRE_CRAWL: ${{ inputs.pre-crawl }}
+        TAPLINT_SEED_DEEP_LINKS: ${{ inputs.seed-deep-links }}
+        TAPLINT_BASELINE: ${{ inputs.baseline }}
+        TAPLINT_FAIL_ON: ${{ inputs.fail-on }}
+        TAPLINT_CHECK_ORIENTATION: ${{ inputs.check-orientation }}
+        TAPLINT_MAX_TAPS: ${{ inputs.max-taps }}
+        TAPLINT_RECORD_VIDEO: ${{ inputs.record-video }}
+        TAPLINT_OUT_DIR: ${{ inputs.out-dir }}
+      with:
+        api-level: ${{ inputs.api-level }}
+        target: google_apis
+        arch: x86_64
+        profile: pixel_6
+        ram-size: 3072M
+        heap-size: 512M
+        disable-animations: true
+        emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+        script: bash "${{ github.action_path }}/scripts/action-run-scan.sh"
+
+    - name: Parse audit report & publish job summary
+      id: summary
+      if: always()
+      shell: bash
+      env:
+        TAPLINT_OUT_DIR: ${{ inputs.out-dir }}
+        TAPLINT_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        node -e '
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const outDir = process.env.TAPLINT_OUT_DIR || "taplint-output";
+          const failOn = (process.env.TAPLINT_FAIL_ON || "any").toLowerCase();
+          const reportPath = path.join(outDir, "report.json");
+          const htmlPath = path.join(outDir, "audit-report.html");
+          const sarifPath = path.join(outDir, "taplint.sarif");
+          const mdPath = path.join(outDir, "pr-comment.md");
+          const ghOut = process.env.GITHUB_OUTPUT;
+          const setOut = (k, v) => { if (ghOut) fs.appendFileSync(ghOut, `${k}=${v}\n`); };
+
+          if (!fs.existsSync(reportPath)) {
+            setOut("status", "FAILED");
+            setOut("readiness-score", "0");
+            setOut("violations-count", "-1");
+            setOut("blocking-count", "1");
+            setOut("report-json", reportPath);
+            setOut("audit-html", htmlPath);
+            setOut("sarif-file", sarifPath);
+            process.exit(0);
+          }
+
+          const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+          const matchesFailOn = (sev) => {
+            if (failOn === "critical") return sev === "Critical";
+            if (failOn === "serious") return sev === "Critical" || sev === "Serious";
+            return true;
+          };
+          const blocking = report.summary?.baseline?.blockingCount ??
+            (report.violations || []).filter((v) => matchesFailOn(v.severity)).length;
+
+          setOut("status", report.summary.status);
+          setOut("readiness-score", String(report.summary.readinessScore));
+          setOut("violations-count", String(report.summary.violationsCount));
+          setOut("blocking-count", String(blocking));
+          setOut("report-json", reportPath);
+          setOut("audit-html", htmlPath);
+          setOut("sarif-file", sarifPath);
+
+          if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(mdPath)) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, fs.readFileSync(mdPath, "utf8") + "\n");
+          }
+          console.log(`[taplint-action] ${report.summary.status} · Score ${report.summary.readinessScore}/100 · ${report.summary.violationsCount} findings (${blocking} blocking)`);
+        '
+
+    - name: Upload audit artifacts, annotated PNGs, SARIF, and crawl videos
+      if: ${{ always() && inputs.upload-artifacts == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ inputs.out-dir }}/report.json
+          ${{ inputs.out-dir }}/pr-comment.md
+          ${{ inputs.out-dir }}/audit-report.html
+          ${{ inputs.out-dir }}/taplint.sarif
+          ${{ inputs.out-dir }}/annotated/**
+          ${{ inputs.out-dir }}/videos/**
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && hashFiles(format('{0}/taplint.sarif', inputs.out-dir)) != '' }}
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.out-dir }}/taplint.sarif
+        category: taplint-wcag-aa
+
+    - name: Post or update sticky PR compliance comment and inline suggestions
+      if: ${{ always() && github.event_name == 'pull_request' && inputs.post-pr-comment == 'true' }}
+      uses: actions/github-script@v7
+      env:
+        TAPLINT_ACTION_PATH: ${{ github.action_path }}
+        TAPLINT_OUT_DIR: ${{ inputs.out-dir }}
+        TAPLINT_SOURCE_DIR: ${{ inputs.source-dir }}
+        TAPLINT_POST_INLINE_COMMENTS: ${{ inputs.post-inline-comments }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const path = require('node:path');
+          const mod = await import(
+            path.join(process.env.TAPLINT_ACTION_PATH, 'scripts', 'action-post-pr-review.mjs')
+          );
+          await mod.postTapLintPrReview({
+            github,
+            context,
+            core,
+            outDir: process.env.TAPLINT_OUT_DIR || 'taplint-output',
+            sourceDir: process.env.TAPLINT_SOURCE_DIR || '',
+            postInlineComments: process.env.TAPLINT_POST_INLINE_COMMENTS !== 'false',
+          });
+
+    - name: Enforce WCAG 2.1 Level AA merge gate
+      if: ${{ inputs.fail-build == 'true' }}
+      shell: bash
+      run: |
+        REPORT_JSON="${{ steps.summary.outputs.report-json }}"
+        BLOCKING="${{ steps.summary.outputs.blocking-count }}"
+        if [ ! -f "$REPORT_JSON" ]; then
+          echo "::error::TapLint scan did not produce ${REPORT_JSON}."
+          exit 1
+        fi
+        if [ "${BLOCKING:-1}" -gt 0 ]; then
+          echo "::error::TapLint WCAG 2.1 Level AA gate failed with ${BLOCKING} blocking violation(s)."
+          exit 1
+        fi
+        echo "[taplint-action] WCAG 2.1 Level AA gate passed cleanly (0 blocking findings)."

@@ -1,0 +1,383 @@
+import { buildSourceIndex, resolveViolationSource } from './sourceMapper.js';
+import type {
+  AnnotatedViolation,
+  BoundsRect,
+  CrawlPassReport,
+  RawViolation,
+  ScreenAuditRecord,
+  SourceLocation,
+} from './types.js';
+
+function formatBounds(b: BoundsRect): string {
+  return `[${b.left}, ${b.top}][${b.right}, ${b.bottom}]`;
+}
+
+function buildComposeDiff(
+  wcagId: string,
+  checkClass: string,
+  resourceTag: string,
+  measured: string,
+  sourceLocation?: SourceLocation,
+): string {
+  const isXml = sourceLocation?.isXml ?? false;
+  const locHeader = sourceLocation
+    ? `${sourceLocation.filePath}:${sourceLocation.line} (${resourceTag || 'node'})`
+    : `${resourceTag || 'node'}`;
+
+  if (wcagId.includes('2.5')) {
+    if (isXml) {
+      return [
+        `// ${locHeader} — measured ${measured}`,
+        '- android:layout_width="32dp"',
+        '- android:layout_height="32dp"',
+        '+ android:minWidth="48dp"',
+        '+ android:minHeight="48dp"',
+      ].join('\n');
+    }
+    const dimMatch = measured.match(/(\d+)dp\s*x\s*(\d+)dp/);
+    const beforeSize = dimMatch
+      ? dimMatch[1] === dimMatch[2]
+        ? `- Modifier.size(${dimMatch[1]}.dp)`
+        : `- Modifier.size(width = ${dimMatch[1]}.dp, height = ${dimMatch[2]}.dp)`
+      : '- Modifier.size(32.dp)';
+    return [
+      `// ${locHeader} — measured ${measured}`,
+      beforeSize,
+      '+ Modifier',
+      '+     .minimumInteractiveComponentSize()',
+      '+     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)',
+    ].join('\n');
+  }
+  if (checkClass.includes('ClassNameCheck')) {
+    return [
+      `// ${locHeader} — ${measured}`,
+      '- // R8/ProGuard obfuscated custom View className breaks TalkBack role announcement',
+      '+ override fun getAccessibilityClassName(): CharSequence = android.view.View::class.java.name',
+      '+ // Or in Compose: Modifier.semantics { role = Role.Button }',
+    ].join('\n');
+  }
+  if (wcagId.includes('4.1.2')) {
+    if (isXml) {
+      return [
+        `// ${locHeader} — missing accessible name`,
+        '  <ImageButton',
+        `      android:id="@+id/${resourceTag || 'action_btn'}"`,
+        '-     android:contentDescription="@null"',
+        '+     android:contentDescription="@string/cd_action_label" />',
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — missing accessible name`,
+      '  Icon(',
+      '      imageVector = Icons.Outlined.Download,',
+      '-     contentDescription = null,',
+      '+     contentDescription = stringResource(R.string.cd_action_label),',
+      '  )',
+    ].join('\n');
+  }
+  if (wcagId.includes('1.4.11')) {
+    const colorMatch = measured.match(/(\d+\.\d+:1)\s*\((#[0-9A-F]{6})\s+on\s+(#[0-9A-F]{6})\)/i);
+    const fgHex = colorMatch ? colorMatch[2].slice(1).toUpperCase() : '999999';
+    const bgHex = colorMatch ? colorMatch[3].toUpperCase() : '#FFFFFF';
+    const ratioStr = colorMatch ? colorMatch[1] : '< 3.0:1';
+    if (isXml) {
+      return [
+        `// ${locHeader} — UI icon contrast ${measured}`,
+        '  <ImageButton',
+        `      android:id="@+id/${resourceTag || 'action_icon'}"`,
+        `-     app:tint="#${fgHex}" <!-- ${ratioStr} on ${bgHex} -->`,
+        `+     app:tint="#595959" <!-- >= 3.0:1 WCAG 1.4.11 on ${bgHex} --> />`,
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — UI icon contrast ${measured}`,
+      '  Icon(',
+      '      imageVector = icon,',
+      '      contentDescription = label,',
+      `-     tint = Color(0xFF${fgHex}), // ${ratioStr} on ${bgHex}`,
+      `+     tint = Color(0xFF595959), // >= 3.0:1 WCAG 1.4.11 on ${bgHex}`,
+      '  )',
+    ].join('\n');
+  }
+  if (wcagId.includes('1.4.3')) {
+    const colorMatch = measured.match(/(\d+\.\d+:1)\s*\((#[0-9A-F]{6})\s+on\s+(#[0-9A-F]{6})\)/i);
+    const fgHex = colorMatch ? colorMatch[2].slice(1).toUpperCase() : '999999';
+    const bgHex = colorMatch ? colorMatch[3].toUpperCase() : '#FFFFFF';
+    const ratioStr = colorMatch ? colorMatch[1] : '2.85:1';
+    if (isXml) {
+      return [
+        `// ${locHeader} — measured ${measured}`,
+        '  <TextView',
+        `      android:id="@+id/${resourceTag || 'policy_note'}"`,
+        `-     android:textColor="#${fgHex}" <!-- ${ratioStr} on ${bgHex} -->`,
+        `+     android:textColor="#595959" <!-- >= 4.5:1 WCAG AA on ${bgHex} --> />`,
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — measured ${measured}`,
+      '  Text(',
+      '      text = policyCopy,',
+      `-     color = Color(0xFF${fgHex}) // ${ratioStr} on ${bgHex}`,
+      `+     color = Color(0xFF595959) // >= 4.5:1 WCAG AA contrast on ${bgHex}`,
+      '  )',
+    ].join('\n');
+  }
+  if (wcagId.includes('1.4.4')) {
+    if (isXml) {
+      return [
+        `// ${locHeader} — clips text at 200% font_scale`,
+        '  <Button',
+        `      android:id="@+id/${resourceTag || 'primary_btn'}"`,
+        '-     android:layout_height="40dp"',
+        '+     android:layout_height="wrap_content"',
+        '+     android:minHeight="48dp" />',
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — clips text at 200% font_scale`,
+      '  Button(',
+      '      modifier = Modifier',
+      '          .fillMaxWidth()',
+      '-         .height(40.dp),',
+      '+         .defaultMinSize(minHeight = 48.dp),',
+      '+     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),',
+      '  ) {',
+      '      Text(',
+      '          text = label,',
+      '-         maxLines = 1,',
+      '-         overflow = TextOverflow.Clip,',
+      '+         softWrap = true,',
+      '      )',
+      '  }',
+    ].join('\n');
+  }
+  if (wcagId.includes('1.3.4')) {
+    return [
+      `// ${locHeader} — screen locked orientation (${measured})`,
+      '  <activity',
+      '-     android:screenOrientation="portrait" />',
+      '+     android:screenOrientation="unspecified" />',
+    ].join('\n');
+  }
+  return `// Remediate ${wcagId} on ${locHeader} (${measured})`;
+}
+
+function deriveTitle(v: RawViolation): string {
+  if (v.wcagId.includes('2.5')) return `Touch target ${v.measured} below 48dp minimum`;
+  if (v.checkClass.includes('ClassNameCheck')) {
+    return `Obfuscated accessibility className (${v.measured})`;
+  }
+  if (v.wcagId.includes('4.1.2')) return 'Missing contentDescription on interactive icon button';
+  if (v.wcagId.includes('1.4.11')) return `Low non-text icon contrast (${v.measured})`;
+  if (v.wcagId.includes('1.4.3')) return `Low text contrast (${v.measured})`;
+  if (v.wcagId.includes('1.4.4')) return 'Button label clipped at 200% system font scale';
+  if (v.wcagId.includes('1.3.4')) return 'Screen locked to portrait orientation (WCAG 1.3.4)';
+  if (v.wcagId.includes('2.4.6')) return 'Duplicate clickable label across sibling controls';
+  if (v.wcagId.includes('2.4.3')) return 'Broken TalkBack focus traversal order';
+  return v.message || v.wcagName;
+}
+
+const LAYOUT_CONTAINER_CLASSES = new Set([
+  'LinearLayout',
+  'LinearLayoutCompat',
+  'FrameLayout',
+  'RelativeLayout',
+  'ConstraintLayout',
+  'CoordinatorLayout',
+  'RecyclerView',
+  'ListView',
+  'ScrollView',
+  'NestedScrollView',
+  'HorizontalScrollView',
+  'ViewGroup',
+  'Toolbar',
+  'TabLayout',
+  'ActionBar',
+  'CardView',
+  'MaterialCardView',
+  'EditText',
+  'AppCompatEditText',
+  'TextInputEditText',
+]);
+
+function isLeafButtonOrTextWidget(className: string): boolean {
+  const simple = className.split('.').pop() || '';
+  if (!simple) return true;
+  if (LAYOUT_CONTAINER_CLASSES.has(simple)) return false;
+  if (
+    simple.endsWith('Layout') ||
+    simple.endsWith('ViewGroup') ||
+    simple.endsWith('Container') ||
+    simple.endsWith('EditText')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Merges Pass 1 (1.0x) and Pass 2 (2.0x) crawl results and runs cross-pass font-scale comparison
+ * to flag buttons or text containers that fail to expand when system font_scale doubles to 2.0.
+ */
+export function mergeAndAnalyzePasses(
+  pass1: CrawlPassReport,
+  pass2: CrawlPassReport,
+  options: { sourceDir?: string } = {},
+): AnnotatedViolation[] {
+  const sourceIndex = options.sourceDir ? buildSourceIndex(options.sourceDir) : undefined;
+  const results: AnnotatedViolation[] = [];
+  const seenKeys = new Set<string>();
+  let nextId = 1;
+
+  const pushFinding = (
+    screen: ScreenAuditRecord,
+    passDir: 'pass1' | 'pass2',
+    passLabel: 'Pass 1 (1.0x)' | 'Pass 2 (2.0x Font Scale)',
+    raw: RawViolation,
+  ) => {
+    const simpleClass = raw.className.split('.').pop() || 'View';
+    // Defense-in-depth: skip empty scroll/list containers on SpeakableText and EditText placeholders on 1.4.4
+    if (
+      raw.checkClass.includes('SpeakableText') &&
+      (simpleClass === 'RecyclerView' || simpleClass === 'ListView' || simpleClass === 'ScrollView')
+    ) {
+      return;
+    }
+    if (raw.wcagId.includes('1.4.4') && simpleClass.endsWith('EditText')) {
+      return;
+    }
+
+    const key = raw.resourceId
+      ? `${raw.wcagId}|${raw.resourceId}`
+      : `${raw.wcagId}|${raw.className}|${raw.measured}|${Math.round(raw.bounds.top / 40)}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+
+    const id = nextId++;
+    const annotatedFile = `annotated/${passDir}-${screen.screenshotFile}`;
+    const sourceLocation = resolveViolationSource(sourceIndex, {
+      resourceId: raw.resourceId,
+      text: raw.text,
+      contentDescription: raw.contentDescription,
+      wcagId: raw.wcagId,
+      measured: raw.measured,
+      checkClass: raw.checkClass,
+    });
+
+    const rawSnippet = (raw.text || raw.contentDescription || '').replace(/\s+/g, ' ').trim();
+    const targetLabel = rawSnippet
+      ? `${simpleClass} "${rawSnippet.length > 48 ? `${rawSnippet.slice(0, 47)}…` : rawSnippet}"${raw.resourceId ? ` (#${raw.resourceId})` : ''}`
+      : `${simpleClass}${raw.resourceId ? ` (#${raw.resourceId})` : ''}`;
+
+    const useVerbatim = Boolean(sourceLocation?.verbatimDiff);
+    const composeDiff =
+      sourceLocation?.verbatimDiff ??
+      buildComposeDiff(raw.wcagId, raw.checkClass, raw.resourceId, raw.measured, sourceLocation);
+
+    results.push({
+      id,
+      diffSource: useVerbatim ? 'verbatim' : 'template',
+      screenHash: screen.screenHash,
+      screenLabel: screen.activityHint,
+      screenshotFile: `${passDir}/${screen.screenshotFile}`,
+      annotatedScreenshotFile: annotatedFile,
+      passDetected: passLabel,
+      severity: raw.severity === 'Critical' ? 'Critical' : 'Serious',
+      wcagId: raw.wcagId,
+      wcagName: raw.wcagName,
+      checkEngine: raw.checkClass,
+      title: deriveTitle(raw),
+      measured: raw.measured,
+      required: raw.required,
+      resourceTag: raw.resourceId || simpleClass || 'node',
+      targetLabel,
+      className: raw.className,
+      bounds: raw.bounds,
+      boundsPx: formatBounds(raw.bounds),
+      ...(sourceLocation ? { sourceLocation } : {}),
+      composeDiff,
+    });
+  };
+
+  // 1. Collect Pass 1 (1.0x) ATF violations
+  for (const screen of pass1.screens) {
+    for (const v of screen.violations) {
+      pushFinding(screen, 'pass1', 'Pass 1 (1.0x)', v);
+    }
+  }
+
+  // 2. Collect Pass 2 (2.0x) on-device violations (always referencing pass2's real screenshot)
+  for (const screen of pass2.screens) {
+    for (const v of screen.violations) {
+      pushFinding(screen, 'pass2', 'Pass 2 (2.0x Font Scale)', v);
+    }
+  }
+
+  // 3. Cross-pass delta check: compare clickable text nodes between 1.0x and 2.0x.
+  // Prefer fully in-viewport (non-edge-clipped) captures so scrolled Pass 2 views measure true height
+  // and render crisp red bounding boxes around the full button instead of an edge sliver.
+  const isFullyInViewport = (screen: ScreenAuditRecord, b: BoundsRect) =>
+    b.top >= 24 && b.bottom <= screen.screenHeightPx - 24;
+
+  const pass1NodesByKey = new Map<string, { heightDp: number; text: string; fullyVisible: boolean }>();
+  for (const screen of pass1.screens) {
+    for (const n of screen.nodes) {
+      if (n.isClickable && n.text.length >= 16 && n.text.length <= 80 && isLeafButtonOrTextWidget(n.className)) {
+        const lookupKey = n.resourceId || n.text;
+        const fullyVisible = isFullyInViewport(screen, n.bounds);
+        const existing = pass1NodesByKey.get(lookupKey);
+        if (!existing || (!existing.fullyVisible && fullyVisible)) {
+          pass1NodesByKey.set(lookupKey, { heightDp: n.heightDp, text: n.text, fullyVisible });
+        }
+      }
+    }
+  }
+
+  const bestPass2Candidates = new Map<
+    string,
+    { screen: ScreenAuditRecord; node: ScreenAuditRecord['nodes'][number]; fullyVisible: boolean }
+  >();
+  for (const screen of pass2.screens) {
+    for (const n of screen.nodes) {
+      if (!n.isClickable || n.text.length < 16 || n.text.length > 80 || !isLeafButtonOrTextWidget(n.className)) continue;
+      const lookupKey = n.resourceId || n.text;
+      const fullyVisible = isFullyInViewport(screen, n.bounds);
+      const existing = bestPass2Candidates.get(lookupKey);
+      if (!existing || (!existing.fullyVisible && fullyVisible)) {
+        bestPass2Candidates.set(lookupKey, { screen, node: n, fullyVisible });
+      }
+    }
+  }
+
+  for (const [lookupKey, { screen, node: n }] of bestPass2Candidates.entries()) {
+    const base = pass1NodesByKey.get(lookupKey);
+    // Estimate whether the label actually needs to wrap onto 2 lines at 200% font_scale (~14.5dp/char).
+    // A wide 400dp TextView link like "Learn more about Wikipedia" (26 chars -> ~377dp) fits cleanly on
+    // 1 line inside a 48dp touch box without clipping; a narrower/longer button or <44dp fixed height clips.
+    const estimated200TextWidthDp = n.text.length * 13.5;
+    const innerWidthDp = Math.max(80, n.widthDp - 32);
+    const requiresWrapAt200 = estimated200TextWidthDp > innerWidthDp;
+    const stayedFixedHeight = base
+      ? n.heightDp <= base.heightDp * 1.12 &&
+        (n.heightDp <= 44 || (n.heightDp <= 52 && requiresWrapAt200))
+      : n.heightDp <= 44;
+    if (stayedFixedHeight) {
+      pushFinding(screen, 'pass2', 'Pass 2 (2.0x Font Scale)', {
+        checkClass: 'TapLint Host Cross-Pass · FontScale200DeltaCheck',
+        severity: 'Critical',
+        wcagId: 'WCAG 1.4.4',
+        wcagName: 'Resize Text',
+        message: `Clickable button "${n.text}" stayed fixed at ${n.heightDp}dp when system font_scale doubled to 2.0x.`,
+        measured: `Fixed height(${n.heightDp}dp) at 200% font_scale`,
+        required: 'Reflowable height >= 48dp without label clipping at 200% font scale',
+        className: n.className,
+        resourceId: n.resourceId,
+        text: n.text,
+        contentDescription: n.contentDescription,
+        bounds: n.bounds,
+      });
+    }
+  }
+
+  return results;
+}

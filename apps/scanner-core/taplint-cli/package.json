@@ -1,0 +1,40 @@
+{
+  "name": "taplint-cli",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Piedmont Ridge Labs",
+  "homepage": "https://taplint.dev",
+  "description": "TapLint host CLI runner for headless Android WCAG 2.1 Level AA black-box APK scanning",
+  "files": [
+    "dist",
+    "package.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/piedmontridgelabs/taplint.git",
+    "directory": "apps/scanner-core/taplint-cli"
+  },
+  "bin": {
+    "taplint": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/cli.ts",
+    "scan": "tsx src/cli.ts scan",
+    "demo": "tsx src/cli.ts demo",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "sharp": "^0.34.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

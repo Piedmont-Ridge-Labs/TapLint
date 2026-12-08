@@ -1,0 +1,29 @@
+# Node
+node_modules/
+dist/
+*.local
+
+# Android / Gradle
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+
+# TapLint generated outputs
+taplint-output/
+taplint-demo-output/
+taplint-e2e-output/
+screenshots/
+report.json
+pr-comment.md
+audit-report.html
+
+# OS
+.DS_Store
+Thumbs.db

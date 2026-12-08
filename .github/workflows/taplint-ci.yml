@@ -1,0 +1,77 @@
+name: TapLint WCAG 2.1 AA Compliance Check
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'action.yml'
+      - 'scripts/action-*.sh'
+      - 'apps/scanner-core/**'
+      - '.github/workflows/taplint-ci.yml'
+  workflow_dispatch:
+    inputs:
+      max_taps:
+        description: 'Max button taps per scan pass (1.0x and 2.0x)'
+        required: false
+        default: '20'
+      sandbox_build:
+        description: 'Sandbox APK variant to scan'
+        type: choice
+        required: false
+        default: 'clean'
+        options:
+          - clean
+          - vulnerable
+      crawler_source:
+        description: 'Where to resolve crawler APKs (source builds locally; release downloads prebuilt GitHub Release APKs)'
+        type: choice
+        required: false
+        default: 'release'
+        options:
+          - release
+          - source
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  taplint-wcag-audit:
+    name: Android API 35 WCAG 2.1 AA Scan (1.0x + 2.0x Font Pass)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Build target sandbox APK (plus local crawler when crawler_source=source)
+        working-directory: apps/scanner-core
+        run: |
+          chmod +x ./gradlew
+          if [ "${{ github.event.inputs.crawler_source || 'release' }}" = "release" ]; then
+            echo "Skipping local crawler compilation to verify prebuilt GitHub Release APKs."
+            ./gradlew :sandbox-app:assembleDebug :sandbox-app:assembleCleanDebug
+          else
+            ./gradlew :sandbox-app:assembleDebug :sandbox-app:assembleCleanDebug :crawler-androidTest:assembleDebug :crawler-androidTest:assembleDebugAndroidTest
+          fi
+
+      - name: Run TapLint WCAG 2.1 AA Reusable Action
+        uses: ./
+        with:
+          apk: ${{ github.event.inputs.sandbox_build == 'vulnerable' && 'apps/scanner-core/sandbox-app/build/outputs/apk/debug/sandbox-app-debug.apk' || 'apps/scanner-core/sandbox-app/build/outputs/apk/cleanDebug/sandbox-app-cleanDebug.apk' }}
+          package: ${{ github.event.inputs.sandbox_build == 'vulnerable' && 'dev.taplint.sandbox' || 'dev.taplint.sandbox.clean' }}
+          source-dir: apps/scanner-core/sandbox-app
+          crawler-source: ${{ github.event.inputs.crawler_source || 'release' }}
+          max-taps: ${{ github.event.inputs.max_taps || '20' }}
+          out-dir: taplint-output
+          artifact-name: taplint-wcag-audit-${{ github.run_number }}
+          fail-build: 'true'

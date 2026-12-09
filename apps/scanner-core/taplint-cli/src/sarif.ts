@@ -139,7 +139,7 @@ export function buildSarifDocument(
             name: 'TapLint',
             fullName: 'TapLint Automated Android WCAG 2.1 Level AA Scanner',
             version: '0.1.0',
-            informationUri: 'https://taplint.dev',
+            informationUri: 'https://taplint.com',
             rules: Array.from(rulesMap.values()),
           },
         },

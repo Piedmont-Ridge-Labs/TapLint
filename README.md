@@ -341,14 +341,14 @@ Full details & completed milestones live in [`docs/ROADMAP.md`](docs/ROADMAP.md)
 Show that your Android repository runs automated WCAG 2.1 AA checks on every PR:
 
 ```markdown
-[![WCAG 2.1 AA Checked by TapLint](https://img.shields.io/badge/WCAG%202.1%20AA-Checked%20by%20TapLint-1A4BE0?logo=android&logoColor=white)](https://taplint.dev)
+[![WCAG 2.1 AA Checked by TapLint](https://img.shields.io/badge/WCAG%202.1%20AA-Checked%20by%20TapLint-1A4BE0?logo=android&logoColor=white)](https://taplint.com)
 ```
 
 ---
 
 ## Open Source & Commercial Compliance
 
-TapLint's core scanner, CLI, and GitHub Action are free and open source under the **Apache License 2.0**. Need a **full 50-criterion VPAT 2.5 / ACR**, **white-label client reports**, or a **done-for-you baseline APK audit** ahead of the April 26, 2027 DOJ ADA Title II deadline? Visit [taplint.dev](https://taplint.dev).
+TapLint's core scanner, CLI, and GitHub Action are free and open source under the **Apache License 2.0**. Need a **full 50-criterion VPAT 2.5 / ACR**, **white-label client reports**, or a **done-for-you baseline APK audit** ahead of the April 26, 2027 DOJ ADA Title II deadline? Visit [taplint.com](https://taplint.com).
 
 ## License
 
@@ -357,5 +357,5 @@ Apache License 2.0 — Copyright 2026 **Piedmont Ridge Labs**. See [`LICENSE`](L
 ---
 
 <div align="center">
-<sub>Built by <a href="https://taplint.dev">Piedmont Ridge Labs</a> for Android engineering teams & digital agencies shipping accessible mobile apps ahead of April 26, 2027.</sub>
+<sub>Built by <a href="https://taplint.com">Piedmont Ridge Labs</a> for Android engineering teams & digital agencies shipping accessible mobile apps ahead of April 26, 2027.</sub>
 </div>

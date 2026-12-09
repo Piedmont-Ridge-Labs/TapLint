@@ -64,6 +64,15 @@ jobs:
             ./gradlew :sandbox-app:assembleDebug :sandbox-app:assembleCleanDebug :crawler-androidTest:assembleDebug :crawler-androidTest:assembleDebugAndroidTest
           fi
 
+      - name: Mint TapLint Bot token (falls back to github.token on forks)
+        id: app-token
+        if: ${{ secrets.TAPLINT_APP_ID != '' && secrets.TAPLINT_APP_PRIVATE_KEY != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.TAPLINT_APP_ID }}
+          private-key: ${{ secrets.TAPLINT_APP_PRIVATE_KEY }}
+
       - name: Run TapLint WCAG 2.1 AA Reusable Action
         uses: ./
         with:
@@ -75,3 +84,4 @@ jobs:
           out-dir: taplint-output
           artifact-name: taplint-wcag-audit-${{ github.run_number }}
           fail-build: 'true'
+          github-token: ${{ steps.app-token.outputs.token || github.token }}

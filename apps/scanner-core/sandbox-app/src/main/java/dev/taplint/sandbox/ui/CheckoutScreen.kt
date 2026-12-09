@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 /**
  * TapLint v0 Sandbox Checkout Screen.
  *
+ * Verified under Piedmont Ridge Labs CI (cleanDebug passes 0 violations; debug catches 4).
+ *
  * Intentionally embeds 4 core WCAG 2.1 Level AA violations for deterministic E2E testing:
  *  #1 Touch target 32dp x 32dp (WCAG 2.5.5 / 2.5.8 — below 48dp minimum)
  *  #2 Missing contentDescription on top-bar IconButton (WCAG 4.1.2)

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ACTION_PATH="${TAPLINT_ACTION_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CRAWLER_SOURCE="${TAPLINT_CRAWLER_SOURCE:-auto}"
-RELEASE_REPO="${TAPLINT_RELEASE_REPO:-piedmontridgelabs/taplint}"
+RELEASE_REPO="${TAPLINT_RELEASE_REPO:-Piedmont-Ridge-Labs/Taplint}"
 RELEASE_TAG="${TAPLINT_RELEASE_TAG:-latest}"
 BASE_TEMP="${RUNNER_TEMP:-/tmp}"
 

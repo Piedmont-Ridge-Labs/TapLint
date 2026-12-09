@@ -104,7 +104,7 @@ ${baselineNote}${recordingsNote}
 ${tableRows || '| - | Pass | WCAG 2.1 AA | Zero automated violations detected | - | Clean |'}
 
 ---
-*Checked by [TapLint](https://taplint.com) by Piedmont Ridge Labs (${report.summary.wcagStandard} · DOJ ADA Title II / HHS Section 504). Free & open-source on [GitHub](https://github.com/piedmontridgelabs/taplint) — download \`audit-report.html\` and \`taplint.sarif\` from workflow artifacts.*
+*Checked by [TapLint](https://taplint.com) by Piedmont Ridge Labs (${report.summary.wcagStandard} · DOJ ADA Title II / HHS Section 504). Free & open-source on [GitHub](https://github.com/Piedmont-Ridge-Labs/Taplint) — download \`audit-report.html\` and \`taplint.sarif\` from workflow artifacts.*
 `;
 
   const outPath = path.join(outDir, 'pr-comment.md');
@@ -399,7 +399,7 @@ export function writeStandaloneAuditHtml(outDir: string, report: TapLintReport):
       }
 
       <footer class="muted" style="border-top:1px solid var(--line);padding-top:16px;font-size:12px;">
-        Generated ${escapeHtml(report.generatedAt)} by <a href="https://github.com/piedmontridgelabs/taplint" target="_blank" rel="noopener noreferrer">TapLint Open Source</a> (Piedmont Ridge Labs) across Pass 1 (1.0x) and Pass 2 (200% font_scale). Scope: ${escapeHtml(report.summary.regulatoryScope.join(' & '))}. Need a full 50-criterion VPAT 2.5 ACR or white-label report? Visit <a href="https://taplint.com" target="_blank" rel="noopener noreferrer">taplint.com</a>.
+        Generated ${escapeHtml(report.generatedAt)} by <a href="https://github.com/Piedmont-Ridge-Labs/Taplint" target="_blank" rel="noopener noreferrer">TapLint Open Source</a> (Piedmont Ridge Labs) across Pass 1 (1.0x) and Pass 2 (200% font_scale). Scope: ${escapeHtml(report.summary.regulatoryScope.join(' & '))}. Need a full 50-criterion VPAT 2.5 ACR or white-label report? Visit <a href="https://taplint.com" target="_blank" rel="noopener noreferrer">taplint.com</a>.
       </footer>
     </main>
   </article>

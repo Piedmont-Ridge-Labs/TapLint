@@ -94,7 +94,7 @@ jobs:
           else
             gh release create "$TAG" dist-release/* \
               --title "TapLint ${TAG}" \
-              --notes "Prebuilt TapLint Android black-box crawler APKs and taplint-cli package for \`uses: piedmontridgelabs/taplint@v1\`."
+              --notes "Prebuilt TapLint Android black-box crawler APKs and taplint-cli package for \`uses: Piedmont-Ridge-Labs/Taplint@v1\`."
           fi
 
       - name: Update floating v1 major tag

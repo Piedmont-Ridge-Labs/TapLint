@@ -6,7 +6,7 @@
 
 Catch touch-target, TalkBack, contrast, focus-order, and 200% font-scaling regressions on every Pull Request — with `.kt`/`.xml` source-mapped diffs, annotated screenshots, and 60fps crawl replay videos — ahead of the **April 26, 2027 DOJ ADA Title II** & **HHS Section 504** deadlines.
 
-[![TapLint CI](https://github.com/piedmontridgelabs/taplint/actions/workflows/taplint-ci.yml/badge.svg)](https://github.com/piedmontridgelabs/taplint/actions/workflows/taplint-ci.yml)
+[![TapLint CI](https://github.com/Piedmont-Ridge-Labs/Taplint/actions/workflows/taplint-ci.yml/badge.svg)](https://github.com/Piedmont-Ridge-Labs/Taplint/actions/workflows/taplint-ci.yml)
 ![Android API 34/35](https://img.shields.io/badge/Android-API%2034%20%2F%2035-3DDC84?logo=android&logoColor=white)
 ![WCAG 2.1 AA](https://img.shields.io/badge/Standard-WCAG%202.1%20Level%20AA-1A4BE0)
 ![UIAutomator 2.4.1](https://img.shields.io/badge/UIAutomator-2.4.1%20%2B%20ATF%204.1.1-4285F4)
@@ -157,7 +157,7 @@ Real screenshots and PR comment output captured automatically by `taplint-cli` o
 
 ```text
 TapLint/
-├── action.yml                    # Drop-in reusable GitHub Action (uses: piedmontridgelabs/taplint@v1)
+├── action.yml                    # Drop-in reusable GitHub Action (uses: Piedmont-Ridge-Labs/Taplint@v1)
 ├── scripts/
 │   ├── action-resolve-crawler.sh # Resolves/downloads prebuilt crawler APKs + SHA-256 verification
 │   └── action-run-scan.sh        # Runs headless taplint scan inside android-emulator-runner
@@ -242,7 +242,7 @@ node dist/cli.js serve ./taplint-output --port 4174
 
 ---
 
-## Drop-In GitHub Action (`piedmontridgelabs/taplint@v1`)
+## Drop-In GitHub Action (`Piedmont-Ridge-Labs/Taplint@v1`)
 
 Any Android repository can run full dual-pass `1.0x` + `2.0x` black-box WCAG 2.1 AA audits without building TapLint's crawler locally — prebuilt crawler APKs are downloaded automatically from GitHub Releases (with SHA-256 verification):
 
@@ -257,7 +257,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: piedmontridgelabs/taplint@v1
+      - uses: Piedmont-Ridge-Labs/Taplint@v1
         with:
           apk: app/build/outputs/apk/debug/app-debug.apk
           source-dir: app/src/main

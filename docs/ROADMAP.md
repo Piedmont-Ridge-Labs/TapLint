@@ -5,7 +5,7 @@
   - `sandbox-app`: Jetpack Compose + legacy XML + authenticated login target APK (`debug` + `cleanDebug`).
   - `crawler-androidTest`: UIAutomator 2.4.1 + Google ATF 4.1.1 external BFS crawler.
   - `taplint-cli`: Dual-pass (`1.0x` / `2.0x`) orchestrator, `.kt`/`.xml` source mapper, Sharp bounding-box annotator, SARIF 2.1.0, 60fps MP4 tap-ripple replays, and `audit-report.html` (VPAT 2.5 Preview).
-  - Reusable GitHub Action (`piedmontridgelabs/taplint@v1`) with sticky PR comments and Code Scanning SARIF upload.
+  - Reusable GitHub Action (`Piedmont-Ridge-Labs/Taplint@v1`) with sticky PR comments and Code Scanning SARIF upload.
 
 ---
 

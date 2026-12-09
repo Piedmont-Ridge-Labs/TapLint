@@ -60,7 +60,7 @@ inputs:
   release-repo:
     description: 'GitHub repository hosting prebuilt TapLint crawler APK releases'
     required: false
-    default: 'piedmontridgelabs/taplint'
+    default: 'Piedmont-Ridge-Labs/Taplint'
   release-tag:
     description: 'Release tag for prebuilt crawler APKs (e.g. latest or v0.1.0)'
     required: false

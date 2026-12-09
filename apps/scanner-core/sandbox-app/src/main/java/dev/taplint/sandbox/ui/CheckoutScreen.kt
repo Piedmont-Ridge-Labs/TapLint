@@ -357,14 +357,14 @@ fun CheckoutScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = Color(0xFF111111),
+                                tint = Color(0xFF1A1A1A),
                             )
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         modifier = Modifier.testTag("billing_support_notice_text"),
-                        text = "Express PDF receipts are emailed automatically after payment clears.",
+                        text = "Express PDF receipts are emailed right after payment clears.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = Color(0xFFA0A0A0),
@@ -377,14 +377,14 @@ fun CheckoutScreen(
                             .height(38.dp)
                             .testTag("send_express_receipt_btn"),
                         shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF1A4BE0),
                             contentColor = Color.White,
                         ),
                     ) {
                         Text(
-                            text = "Email Express Receipt Copy",
+                            text = "Send Express Receipt Copy",
                             fontSize = 15.sp,
                             maxLines = 1,
                             softWrap = false,

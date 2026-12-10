@@ -65,8 +65,6 @@ import androidx.compose.ui.unit.sp
 /**
  * TapLint v0 Sandbox Checkout Screen.
  *
- * Verified under Piedmont Ridge Labs CI (cleanDebug passes 0 violations; debug catches 4).
- *
  * Intentionally embeds 4 core WCAG 2.1 Level AA violations for deterministic E2E testing:
  *  #1 Touch target 32dp x 32dp (WCAG 2.5.5 / 2.5.8 — below 48dp minimum)
  *  #2 Missing contentDescription on top-bar IconButton (WCAG 4.1.2)
@@ -356,7 +354,7 @@ fun CheckoutScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Info,
-                                contentDescription = null,
+                                contentDescription = "Billing support information",
                                 tint = Color(0xFF1A1A1A),
                             )
                         }
@@ -367,17 +365,17 @@ fun CheckoutScreen(
                         text = "Express PDF receipts are emailed right after payment clears.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        color = Color(0xFFA0A0A0),
+                        color = Color(0xFF595959),
                     )
                     Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = { paymentStatus = "Express receipt sent" },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("send_express_receipt_btn"),
                         shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF1A4BE0),
                             contentColor = Color.White,
@@ -386,9 +384,9 @@ fun CheckoutScreen(
                         Text(
                             text = "Send Express Receipt Copy",
                             fontSize = 15.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
+                            maxLines = Int.MAX_VALUE,
+                            softWrap = true,
+                            overflow = TextOverflow.Visible,
                         )
                     }
                 }

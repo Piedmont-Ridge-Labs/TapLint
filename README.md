@@ -6,7 +6,8 @@
 
 Catch touch-target, TalkBack, contrast, focus-order, and 200% font-scaling regressions on every Pull Request — with `.kt`/`.xml` source-mapped diffs, annotated screenshots, and 60fps crawl replay videos — ahead of the **April 26, 2027 DOJ ADA Title II** & **HHS Section 504** deadlines.
 
-[![TapLint CI](https://github.com/Piedmont-Ridge-Labs/Taplint/actions/workflows/taplint-ci.yml/badge.svg)](https://github.com/Piedmont-Ridge-Labs/Taplint/actions/workflows/taplint-ci.yml)
+[![TapLint CI](https://github.com/Piedmont-Ridge-Labs/TapLint/actions/workflows/taplint-ci.yml/badge.svg)](https://github.com/Piedmont-Ridge-Labs/TapLint/actions/workflows/taplint-ci.yml)
+[![npm](https://img.shields.io/npm/v/@piedmontridgelabs/taplint?color=1A4BE0&logo=npm)](https://www.npmjs.com/package/@piedmontridgelabs/taplint)
 ![Android API 34/35](https://img.shields.io/badge/Android-API%2034%20%2F%2035-3DDC84?logo=android&logoColor=white)
 ![WCAG 2.1 AA](https://img.shields.io/badge/Standard-WCAG%202.1%20Level%20AA-1A4BE0)
 ![UIAutomator 2.4.1](https://img.shields.io/badge/UIAutomator-2.4.1%20%2B%20ATF%204.1.1-4285F4)
@@ -184,10 +185,30 @@ TapLint/
 ## Quick Start
 
 **Prerequisites:**
-- **Node.js 22+** for `taplint-cli`, unit tests, and `demo`
-- **JDK 17 + Android SDK (`adb`, `aapt2`) + Android API 34/35 emulator** for building APKs and running live device scans
+- **Node.js 22+** for `npx @piedmontridgelabs/taplint`, unit tests, and `demo`
+- **Android SDK (`adb`, `aapt2`) + Android API 34/35 emulator** for live APK scans *(pre-built crawler APKs download automatically from GitHub Releases)*
 
-### 1. Build the Target & Black-Box Crawler APKs (`apps/scanner-core/`)
+### Fastest: Run Anywhere via `npx` (No Clone Required)
+
+```bash
+# 1. Smoke-test all report formats without an emulator
+npx @piedmontridgelabs/taplint demo --out ./taplint-demo-output
+
+# 2. Scan any APK on a running Android API 34/35 emulator (auto-downloads crawler APKs)
+npx @piedmontridgelabs/taplint scan \
+  --apk /path/to/any-app.apk \
+  --source-dir /path/to/android-src \
+  --max-taps 20 \
+  --out ./taplint-output
+
+# 3. Open the interactive report & 60fps video replays locally
+npx @piedmontridgelabs/taplint serve ./taplint-output --port 4174
+```
+
+<details>
+<summary><strong>Build & Run From Source (Monorepo Contributors)</strong></summary>
+
+### 1. Build the Target & Black-Box Crawler APKs (`apps/scanner-core/`, requires JDK 17)
 
 ```bash
 cd apps/scanner-core
@@ -231,6 +252,8 @@ node dist/cli.js scan \
 ```bash
 node dist/cli.js serve ./taplint-output --port 4174
 ```
+
+</details>
 
 **Generated artifacts in `taplint-output/`:**
 - `annotated/*.png` — Screenshots annotated with numbered red bounding boxes (`#1`–`#N`)

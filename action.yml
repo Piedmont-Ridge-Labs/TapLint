@@ -1,5 +1,5 @@
 name: 'TapLint Android WCAG 2.1 AA Scanner'
-description: 'Automated black-box Android accessibility & WCAG 2.1 Level AA compliance CI scanner with 200% font-scale diffing, verbatim patches, SARIF 2.1.0, and synced video replays.'
+description: 'Black-box Android WCAG 2.1 AA CI scanner with 200% font-scale diffing, Compose/XML patches, SARIF, and video replays.'
 author: 'Piedmont Ridge Labs (taplint.com)'
 branding:
   icon: 'shield'

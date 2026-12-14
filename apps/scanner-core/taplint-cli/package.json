@@ -1,5 +1,5 @@
 {
-  "name": "taplint-cli",
+  "name": "taplint",
   "version": "0.1.0",
   "private": false,
   "type": "module",
@@ -7,9 +7,20 @@
   "author": "Piedmont Ridge Labs",
   "homepage": "https://taplint.com",
   "description": "TapLint host CLI runner for headless Android WCAG 2.1 Level AA black-box APK scanning",
+  "keywords": [
+    "android",
+    "accessibility",
+    "wcag",
+    "a11y",
+    "jetpack-compose",
+    "uiautomator",
+    "ci",
+    "ada-title-ii"
+  ],
   "files": [
     "dist",
-    "package.json"
+    "package.json",
+    "README.md"
   ],
   "engines": {
     "node": ">=20"

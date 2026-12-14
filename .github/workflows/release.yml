@@ -52,6 +52,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
           cache: 'npm'
           cache-dependency-path: apps/scanner-core/taplint-cli/package-lock.json
 
@@ -69,12 +70,16 @@ jobs:
           ./gradlew :crawler-androidTest:assembleDebug :crawler-androidTest:assembleDebugAndroidTest
 
       - name: Stage release bundle and SHA-256 checksums
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
           mkdir -p dist-release
           cp apps/scanner-core/crawler-androidTest/build/outputs/apk/debug/crawler-androidTest-debug.apk dist-release/
           cp apps/scanner-core/crawler-androidTest/build/outputs/apk/androidTest/debug/crawler-androidTest-debug-androidTest.apk dist-release/
+          VERSION="${TAG#v}"
+          npm --prefix ./apps/scanner-core/taplint-cli version "$VERSION" --no-git-tag-version --allow-same-version
           npm pack ./apps/scanner-core/taplint-cli --pack-destination dist-release
-          (cd dist-release && sha256sum crawler-androidTest-debug.apk crawler-androidTest-debug-androidTest.apk taplint-cli-*.tgz > SHA256SUMS.txt)
+          (cd dist-release && sha256sum crawler-androidTest-debug.apk crawler-androidTest-debug-androidTest.apk *.tgz > SHA256SUMS.txt)
           cat dist-release/SHA256SUMS.txt
 
       - name: Create or update GitHub Release
@@ -95,6 +100,17 @@ jobs:
             gh release create "$TAG" dist-release/* \
               --title "TapLint ${TAG}" \
               --notes "Prebuilt TapLint Android black-box crawler APKs and taplint-cli package for \`uses: Piedmont-Ridge-Labs/Taplint@v1\`."
+          fi
+
+      - name: Publish taplint CLI to npm
+        working-directory: apps/scanner-core/taplint-cli
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            npm publish --access public
+          else
+            echo "::warning::NPM_TOKEN secret is not configured; skipping npm publish."
           fi
 
       - name: Update floating v1 major tag

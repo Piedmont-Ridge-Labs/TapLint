@@ -18,6 +18,7 @@ import {
 } from './adb.js';
 import { annotateScreenshot, generateSyntheticDemoScreenshot } from './annotate.js';
 import { applyBaselineAndFailPolicy, parseFailOnLevel } from './baseline.js';
+import { resolveCrawlerApks } from './crawlerResolver.js';
 import { mergeAndAnalyzePasses } from './diffFontPass.js';
 import { loadAndResolvePreCrawl, parseSeedDeepLinks } from './preCrawl.js';
 import {
@@ -190,24 +191,10 @@ async function generateAllOutputs(params: {
   return { report, blockingCount: gated.blockingCount };
 }
 
-function resolveDefaultCrawlerApk(relPath: string): string | undefined {
-  const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const candidate = path.resolve(cliRoot, relPath);
-  return fs.existsSync(candidate) ? candidate : undefined;
-}
-
 async function runRealScan(args: string[]): Promise<void> {
   const apkPath = getArg(args, '--apk');
-  const crawlerApk =
-    getArg(args, '--crawler-apk') ??
-    resolveDefaultCrawlerApk(
-      '../crawler-androidTest/build/outputs/apk/debug/crawler-androidTest-debug.apk',
-    );
-  const crawlerTestApk =
-    getArg(args, '--crawler-test-apk') ??
-    resolveDefaultCrawlerApk(
-      '../crawler-androidTest/build/outputs/apk/androidTest/debug/crawler-androidTest-debug-androidTest.apk',
-    );
+  const explicitCrawlerApk = getArg(args, '--crawler-apk');
+  const explicitCrawlerTestApk = getArg(args, '--crawler-test-apk');
   const explicitPackage = getArg(args, '--package');
   const sourceDir = getArg(args, '--source-dir');
   const sourcePrefix = getArg(args, '--source-prefix');
@@ -222,12 +209,17 @@ async function runRealScan(args: string[]): Promise<void> {
   const recordVideo = !args.includes('--no-record');
   const outDir = path.resolve(getArg(args, '--out', './taplint-output')!);
 
-  if (!apkPath || !crawlerApk || !crawlerTestApk) {
+  if (!apkPath) {
     console.error(
       'Usage: taplint scan --apk <target.apk> [--package <app.id>] [--source-dir <repo-src>] [--source-prefix <prefix>] [--baseline <report.json>] [--fail-on any|serious|critical] [--check-orientation] [--pre-crawl <flow.json>] [--seed-deep-links <uri1,uri2>] [--no-record] [--max-taps 20] [--out ./taplint-output]',
     );
     process.exit(2);
   }
+
+  const { crawlerApk, crawlerTestApk } = await resolveCrawlerApks({
+    explicitCrawlerApk,
+    explicitCrawlerTestApk,
+  });
 
   const preCrawl = loadAndResolvePreCrawl({
     recipePath: preCrawlPath,

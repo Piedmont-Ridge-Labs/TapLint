@@ -368,6 +368,15 @@ fun CheckoutScreen(
                         color = Color(0xFF595959),
                     )
                     Spacer(Modifier.height(10.dp))
+                    paymentStatus?.let { msg ->
+                        Text(
+                            text = msg,
+                            fontSize = 13.sp,
+                            color = Color(0xFF147A4C),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Button(
                         onClick = { paymentStatus = "Express receipt sent" },
                         modifier = Modifier
@@ -390,15 +399,6 @@ fun CheckoutScreen(
                         )
                     }
                 }
-            }
-
-            paymentStatus?.let { msg ->
-                Text(
-                    text = msg,
-                    fontSize = 13.sp,
-                    color = Color(0xFF147A4C),
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
     }

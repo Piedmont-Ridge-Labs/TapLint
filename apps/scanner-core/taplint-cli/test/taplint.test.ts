@@ -7,6 +7,12 @@ import sharp from 'sharp';
 import { extractPackageNameFromApk, parsePackageNameFromAapt2Output } from '../src/adb.js';
 import { annotateScreenshot, generateSyntheticDemoScreenshot } from '../src/annotate.js';
 import { applyBaselineAndFailPolicy } from '../src/baseline.js';
+import {
+  parseSha256Sums,
+  resolveCrawlerApks,
+  sha256File,
+  verifyCrawlerChecksums,
+} from '../src/crawlerResolver.js';
 import { mergeAndAnalyzePasses } from '../src/diffFontPass.js';
 import { loadAndResolvePreCrawl, parseSeedDeepLinks } from '../src/preCrawl.js';
 import {
@@ -840,5 +846,42 @@ test('sourceMapper emits indented suggestedPatch ranges and inline PR review par
     assert.equal(md.includes('<details>'), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('crawlerResolver parses SHA256SUMS, verifies cached APKs, and rejects tampering', async () => {
+  const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'taplint-crawler-cache-'));
+  try {
+    const tagDir = path.join(tmpCache, 'crawler', 'v0.1.2');
+    fs.mkdirSync(tagDir, { recursive: true });
+    const appPath = path.join(tagDir, 'crawler-androidTest-debug.apk');
+    const testPath = path.join(tagDir, 'crawler-androidTest-debug-androidTest.apk');
+    fs.writeFileSync(appPath, 'fake-app-apk');
+    fs.writeFileSync(testPath, 'fake-test-apk');
+
+    const sumsText = [
+      `${sha256File(appPath)}  crawler-androidTest-debug.apk`,
+      `${sha256File(testPath)}  crawler-androidTest-debug-androidTest.apk`,
+    ].join('\n');
+    fs.writeFileSync(path.join(tagDir, 'SHA256SUMS.txt'), sumsText);
+
+    const parsed = parseSha256Sums(sumsText);
+    assert.equal(parsed.size, 2);
+
+    const resolved = await resolveCrawlerApks({
+      explicitCrawlerApk: undefined,
+      explicitCrawlerTestApk: undefined,
+      releaseTag: 'v0.1.2',
+      cacheRoot: tmpCache,
+    });
+    // In monorepo dev, local Gradle outputs take precedence if present; otherwise cache hits
+    assert.ok(resolved.source === 'local' || resolved.source === 'cache');
+
+    // Direct checksum verification passes on valid files and throws on tampering
+    verifyCrawlerChecksums(tagDir);
+    fs.writeFileSync(appPath, 'tampered-app-apk');
+    assert.throws(() => verifyCrawlerChecksums(tagDir), /SHA-256 mismatch/);
+  } finally {
+    fs.rmSync(tmpCache, { recursive: true, force: true });
   }
 });

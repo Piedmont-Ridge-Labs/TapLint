@@ -8,17 +8,17 @@ Scans any debug or release Android APK on an API 34/35 emulator across **100% (`
 
 ```bash
 # Scan any APK on a running Android API 34/35 emulator (auto-downloads crawler APKs)
-npx taplint scan \
+npx @piedmontridgelabs/taplint scan \
   --apk /path/to/app-debug.apk \
   --source-dir /path/to/app/src/main \
   --max-taps 20 \
   --out ./taplint-output
 
 # Open the interactive report & 60fps video replays locally
-npx taplint serve ./taplint-output --port 4174
+npx @piedmontridgelabs/taplint serve ./taplint-output --port 4174
 
 # Generate a synthetic demo report without an emulator
-npx taplint demo --out ./taplint-demo-output
+npx @piedmontridgelabs/taplint demo --out ./taplint-demo-output
 ```
 
 ## GitHub Actions

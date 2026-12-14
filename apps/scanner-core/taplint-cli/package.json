@@ -1,5 +1,5 @@
 {
-  "name": "taplint",
+  "name": "@piedmontridgelabs/taplint",
   "version": "0.1.0",
   "private": false,
   "type": "module",
@@ -27,11 +27,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Piedmont-Ridge-Labs/Taplint.git",
+    "url": "git+https://github.com/Piedmont-Ridge-Labs/TapLint.git",
     "directory": "apps/scanner-core/taplint-cli"
   },
   "bin": {
-    "taplint": "./dist/cli.js"
+    "taplint": "dist/cli.js"
   },
   "scripts": {
     "build": "tsc",

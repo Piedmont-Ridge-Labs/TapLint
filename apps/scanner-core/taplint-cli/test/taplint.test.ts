@@ -885,3 +885,48 @@ test('crawlerResolver parses SHA256SUMS, verifies cached APKs, and rejects tampe
     fs.rmSync(tmpCache, { recursive: true, force: true });
   }
 });
+
+test('mergeAndAnalyzePasses maps DuplicateSpeakableTextCheck to WCAG 2.4.6 instead of missing contentDescription', () => {
+  const pass1 = makeBasePass({
+    screens: [
+      {
+        ...makeBasePass().screens[0],
+        violations: [
+          {
+            checkClass: 'Google ATF · DuplicateSpeakableTextCheck',
+            severity: 'Critical',
+            wcagId: 'WCAG 4.1.2',
+            wcagName: 'Name, Role, Value',
+            message:
+              'This clickable item\'s speakable text: "More options" is identical to that of 1 other item(s).',
+            measured: 'contentDescription = null',
+            required: 'Non-empty speakable label',
+            className: 'android.view.View',
+            resourceId: '',
+            text: '',
+            contentDescription: '',
+            bounds: { left: 1200, top: 943, right: 1344, bottom: 1087 },
+          },
+        ],
+        nodes: [],
+      },
+    ],
+  });
+  const pass2 = makeBasePass({
+    passName: 'pass2',
+    fontScale: 2.0,
+    screens: [{ ...pass1.screens[0], fontScale: 2.0, violations: [] }],
+  });
+
+  const merged = mergeAndAnalyzePasses(pass1, pass2);
+  assert.equal(merged.length, 1);
+  const finding = merged[0];
+  assert.equal(finding.wcagId, 'WCAG 2.4.6');
+  assert.equal(finding.wcagName, 'Headings and Labels');
+  assert.equal(finding.severity, 'Serious');
+  assert.equal(finding.measured, 'Duplicate clickable label: "More options"');
+  assert.equal(finding.title, 'Duplicate clickable label: "More options"');
+  assert.equal(finding.required, 'Unique descriptive label per action');
+  assert.ok(finding.composeDiff.includes('cd_more_options_for_item'));
+  assert.equal(finding.composeDiff.includes('contentDescription = null'), false);
+});

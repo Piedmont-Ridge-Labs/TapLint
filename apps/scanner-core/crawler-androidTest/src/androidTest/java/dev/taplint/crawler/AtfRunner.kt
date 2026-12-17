@@ -134,11 +134,26 @@ object AtfRunner {
                 }
 
                 // Skip SpeakableTextPresentCheck on empty scroll/list containers (e.g. blank pre-search RecyclerView)
-                if (checkName.contains("SpeakableText", ignoreCase = true)) {
+                if (checkName.contains("SpeakableTextPresent", ignoreCase = true)) {
                     val simpleCls = cls.substringAfterLast('.')
                     val isEmptyListContainer = (simpleCls == "RecyclerView" || simpleCls == "ListView" || simpleCls == "ScrollView") &&
                         elem.childViewCount == 0
                     if (isEmptyListContainer) continue
+                }
+
+                // WCAG 2.5.8 Inline Exception: skip TouchTargetSizeCheck on inline WebView DOM links/citations
+                // (e.g. <a href> spans inside article prose) while keeping native Android/Compose controls.
+                if (checkName.contains("TouchTargetSize", ignoreCase = true) && resId.isBlank()) {
+                    var ancestor = elem.parentView
+                    var insideWebView = false
+                    while (ancestor != null) {
+                        if (ancestor.className?.toString()?.contains("WebView", ignoreCase = true) == true) {
+                            insideWebView = true
+                            break
+                        }
+                        ancestor = ancestor.parentView
+                    }
+                    if (insideWebView) continue
                 }
 
                 // Ignore non-ERROR advisory warnings from unrecognized checks
@@ -257,6 +272,21 @@ object AtfRunner {
                     ?: "Unresolvable accessibility className",
                 requiredHint = "Standard Android/Compose role or un-obfuscated accessibility className",
             )
+            checkName.contains("DuplicateSpeakable", ignoreCase = true) -> {
+                val dupLabel = Regex("""speakable text:\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
+                    .find(msg)?.groupValues?.get(1)?.trim()
+                WcagMapping(
+                    wcagId = "WCAG 2.4.6",
+                    wcagName = "Headings and Labels",
+                    severity = "Serious",
+                    measuredHint = if (!dupLabel.isNullOrBlank()) {
+                        """Duplicate clickable label: "$dupLabel""""
+                    } else {
+                        "Duplicate clickable label"
+                    },
+                    requiredHint = "Unique descriptive label per action",
+                )
+            }
             checkName.contains("SpeakableText", ignoreCase = true) -> WcagMapping(
                 wcagId = "WCAG 4.1.2",
                 wcagName = "Name, Role, Value",
@@ -304,13 +334,6 @@ object AtfRunner {
                 severity = "Serious",
                 measuredHint = "Cyclic or broken TalkBack traversal order",
                 requiredHint = "Acyclic logical focus traversal order",
-            )
-            checkName.contains("DuplicateSpeakable", ignoreCase = true) -> WcagMapping(
-                wcagId = "WCAG 2.4.6",
-                wcagName = "Headings and Labels",
-                severity = "Serious",
-                measuredHint = "Duplicate clickable label",
-                requiredHint = "Unique descriptive label per action",
             )
             else -> WcagMapping(
                 wcagId = "WCAG 4.1.2",

@@ -56,6 +56,27 @@ function buildComposeDiff(
       '+ // Or in Compose: Modifier.semantics { role = Role.Button }',
     ].join('\n');
   }
+  if (checkClass.includes('DuplicateSpeakable') || wcagId.includes('2.4.6')) {
+    if (isXml) {
+      return [
+        `// ${locHeader} — ${measured}`,
+        '  <ImageButton',
+        `      android:id="@+id/${resourceTag || 'overflow_btn'}"`,
+        '-     android:contentDescription="@string/more_options"',
+        '+     android:contentDescription="@string/cd_more_options_for_item" />',
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — ${measured}`,
+      '  IconButton(onClick = onOpenMenu) {',
+      '      Icon(',
+      '          imageVector = Icons.Outlined.MoreVert,',
+      '-         contentDescription = stringResource(R.string.more_options),',
+      '+         contentDescription = stringResource(R.string.cd_more_options_for_item, itemTitle),',
+      '      )',
+      '  }',
+    ].join('\n');
+  }
   if (wcagId.includes('4.1.2')) {
     if (isXml) {
       return [
@@ -167,12 +188,16 @@ function deriveTitle(v: RawViolation): string {
   if (v.checkClass.includes('ClassNameCheck')) {
     return `Obfuscated accessibility className (${v.measured})`;
   }
+  if (v.checkClass.includes('DuplicateSpeakable') || v.wcagId.includes('2.4.6')) {
+    return v.measured && v.measured.startsWith('Duplicate clickable label')
+      ? v.measured
+      : 'Duplicate clickable label across sibling controls';
+  }
   if (v.wcagId.includes('4.1.2')) return 'Missing contentDescription on interactive icon button';
   if (v.wcagId.includes('1.4.11')) return `Low non-text icon contrast (${v.measured})`;
   if (v.wcagId.includes('1.4.3')) return `Low text contrast (${v.measured})`;
   if (v.wcagId.includes('1.4.4')) return 'Button label clipped at 200% system font scale';
   if (v.wcagId.includes('1.3.4')) return 'Screen locked to portrait orientation (WCAG 1.3.4)';
-  if (v.wcagId.includes('2.4.6')) return 'Duplicate clickable label across sibling controls';
   if (v.wcagId.includes('2.4.3')) return 'Broken TalkBack focus traversal order';
   return v.message || v.wcagName;
 }
@@ -236,43 +261,69 @@ export function mergeAndAnalyzePasses(
     raw: RawViolation,
   ) => {
     const simpleClass = raw.className.split('.').pop() || 'View';
-    // Defense-in-depth: skip empty scroll/list containers on SpeakableText and EditText placeholders on 1.4.4
+    // Defense-in-depth: normalize DuplicateSpeakableTextCheck even if emitted by an older crawler APK
+    let normalizedRaw = raw;
+    if (raw.checkClass.includes('DuplicateSpeakable')) {
+      const dupMatch = raw.message.match(/speakable text:\s*"([^"]+)"/i);
+      const dupMeasured = dupMatch?.[1]
+        ? `Duplicate clickable label: "${dupMatch[1].trim()}"`
+        : raw.measured && raw.measured !== 'contentDescription = null'
+          ? raw.measured
+          : 'Duplicate clickable label';
+      normalizedRaw = {
+        ...raw,
+        severity: 'Serious',
+        wcagId: 'WCAG 2.4.6',
+        wcagName: 'Headings and Labels',
+        measured: dupMeasured,
+        required: 'Unique descriptive label per action',
+      };
+    }
+
+    // Defense-in-depth: skip empty scroll/list containers on SpeakableTextPresentCheck and EditText placeholders on 1.4.4
     if (
-      raw.checkClass.includes('SpeakableText') &&
+      !normalizedRaw.checkClass.includes('DuplicateSpeakable') &&
+      normalizedRaw.checkClass.includes('SpeakableText') &&
       (simpleClass === 'RecyclerView' || simpleClass === 'ListView' || simpleClass === 'ScrollView')
     ) {
       return;
     }
-    if (raw.wcagId.includes('1.4.4') && simpleClass.endsWith('EditText')) {
+    if (normalizedRaw.wcagId.includes('1.4.4') && simpleClass.endsWith('EditText')) {
       return;
     }
 
-    const key = raw.resourceId
-      ? `${raw.wcagId}|${raw.resourceId}`
-      : `${raw.wcagId}|${raw.className}|${raw.measured}|${Math.round(raw.bounds.top / 40)}`;
+    const key = normalizedRaw.resourceId
+      ? `${normalizedRaw.wcagId}|${normalizedRaw.resourceId}`
+      : `${normalizedRaw.wcagId}|${normalizedRaw.className}|${normalizedRaw.measured}|${Math.round(normalizedRaw.bounds.top / 40)}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
 
     const id = nextId++;
     const annotatedFile = `annotated/${passDir}-${screen.screenshotFile}`;
     const sourceLocation = resolveViolationSource(sourceIndex, {
-      resourceId: raw.resourceId,
-      text: raw.text,
-      contentDescription: raw.contentDescription,
-      wcagId: raw.wcagId,
-      measured: raw.measured,
-      checkClass: raw.checkClass,
+      resourceId: normalizedRaw.resourceId,
+      text: normalizedRaw.text,
+      contentDescription: normalizedRaw.contentDescription,
+      wcagId: normalizedRaw.wcagId,
+      measured: normalizedRaw.measured,
+      checkClass: normalizedRaw.checkClass,
     });
 
-    const rawSnippet = (raw.text || raw.contentDescription || '').replace(/\s+/g, ' ').trim();
+    const rawSnippet = (normalizedRaw.text || normalizedRaw.contentDescription || '').replace(/\s+/g, ' ').trim();
     const targetLabel = rawSnippet
-      ? `${simpleClass} "${rawSnippet.length > 48 ? `${rawSnippet.slice(0, 47)}…` : rawSnippet}"${raw.resourceId ? ` (#${raw.resourceId})` : ''}`
-      : `${simpleClass}${raw.resourceId ? ` (#${raw.resourceId})` : ''}`;
+      ? `${simpleClass} "${rawSnippet.length > 48 ? `${rawSnippet.slice(0, 47)}…` : rawSnippet}"${normalizedRaw.resourceId ? ` (#${normalizedRaw.resourceId})` : ''}`
+      : `${simpleClass}${normalizedRaw.resourceId ? ` (#${normalizedRaw.resourceId})` : ''}`;
 
     const useVerbatim = Boolean(sourceLocation?.verbatimDiff);
     const composeDiff =
       sourceLocation?.verbatimDiff ??
-      buildComposeDiff(raw.wcagId, raw.checkClass, raw.resourceId, raw.measured, sourceLocation);
+      buildComposeDiff(
+        normalizedRaw.wcagId,
+        normalizedRaw.checkClass,
+        normalizedRaw.resourceId,
+        normalizedRaw.measured,
+        sourceLocation,
+      );
 
     results.push({
       id,
@@ -282,18 +333,18 @@ export function mergeAndAnalyzePasses(
       screenshotFile: `${passDir}/${screen.screenshotFile}`,
       annotatedScreenshotFile: annotatedFile,
       passDetected: passLabel,
-      severity: raw.severity === 'Critical' ? 'Critical' : 'Serious',
-      wcagId: raw.wcagId,
-      wcagName: raw.wcagName,
-      checkEngine: raw.checkClass,
-      title: deriveTitle(raw),
-      measured: raw.measured,
-      required: raw.required,
-      resourceTag: raw.resourceId || simpleClass || 'node',
+      severity: normalizedRaw.severity === 'Critical' ? 'Critical' : 'Serious',
+      wcagId: normalizedRaw.wcagId,
+      wcagName: normalizedRaw.wcagName,
+      checkEngine: normalizedRaw.checkClass,
+      title: deriveTitle(normalizedRaw),
+      measured: normalizedRaw.measured,
+      required: normalizedRaw.required,
+      resourceTag: normalizedRaw.resourceId || simpleClass || 'node',
       targetLabel,
-      className: raw.className,
-      bounds: raw.bounds,
-      boundsPx: formatBounds(raw.bounds),
+      className: normalizedRaw.className,
+      bounds: normalizedRaw.bounds,
+      boundsPx: formatBounds(normalizedRaw.bounds),
       ...(sourceLocation ? { sourceLocation } : {}),
       composeDiff,
     });

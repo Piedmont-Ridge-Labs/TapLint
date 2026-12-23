@@ -930,3 +930,54 @@ test('mergeAndAnalyzePasses maps DuplicateSpeakableTextCheck to WCAG 2.4.6 inste
   assert.ok(finding.composeDiff.includes('cd_more_options_for_item'));
   assert.equal(finding.composeDiff.includes('contentDescription = null'), false);
 });
+
+test('mergeAndAnalyzePasses skips ClassNameCheck on Material/AndroidX widgets while keeping R8 obfuscated classes', () => {
+  const pass1 = makeBasePass({
+    screens: [
+      {
+        ...makeBasePass().screens[0],
+        violations: [
+          {
+            checkClass: 'Google ATF · ClassNameCheck',
+            severity: 'Serious',
+            wcagId: 'WCAG 4.1.2',
+            wcagName: 'Name, Role, Value',
+            message: 'Item type com.google.android.material.floatingactionbutton.FloatingActionButton may not be supported.',
+            measured: 'Obfuscated class com.google.android.material.floatingactionbutton.FloatingActionButton',
+            required: 'Standard Android/Compose role or un-obfuscated accessibility className',
+            className: 'com.google.android.material.floatingactionbutton.FloatingActionButton',
+            resourceId: 'updateReportsFAB',
+            text: '',
+            contentDescription: 'Refresh',
+            bounds: { left: 1128, top: 2512, right: 1296, bottom: 2680 },
+          },
+          {
+            checkClass: 'Google ATF · ClassNameCheck',
+            severity: 'Serious',
+            wcagId: 'WCAG 4.1.2',
+            wcagName: 'Name, Role, Value',
+            message: 'Item type y1.g0 may not be supported.',
+            measured: 'Obfuscated class y1.g0',
+            required: 'Standard Android/Compose role or un-obfuscated accessibility className',
+            className: 'y1.g0',
+            resourceId: '',
+            text: '',
+            contentDescription: '',
+            bounds: { left: 0, top: 0, right: 1080, bottom: 2400 },
+          },
+        ],
+        nodes: [],
+      },
+    ],
+  });
+  const pass2 = makeBasePass({
+    passName: 'pass2',
+    fontScale: 2.0,
+    screens: [{ ...pass1.screens[0], fontScale: 2.0, violations: [] }],
+  });
+
+  const merged = mergeAndAnalyzePasses(pass1, pass2);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].className, 'y1.g0');
+  assert.equal(merged[0].measured, 'Obfuscated class y1.g0');
+});

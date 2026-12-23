@@ -280,6 +280,17 @@ export function mergeAndAnalyzePasses(
       };
     }
 
+    // Defense-in-depth: skip ClassNameCheck false positives on standard Material / AndroidX widgets
+    if (
+      normalizedRaw.checkClass.includes('ClassNameCheck') &&
+      (normalizedRaw.className.startsWith('com.google.android.material.') ||
+        normalizedRaw.className.startsWith('androidx.') ||
+        normalizedRaw.measured.includes('com.google.android.material.') ||
+        normalizedRaw.measured.includes('androidx.'))
+    ) {
+      return;
+    }
+
     // Defense-in-depth: skip empty scroll/list containers on SpeakableTextPresentCheck and EditText placeholders on 1.4.4
     if (
       !normalizedRaw.checkClass.includes('DuplicateSpeakable') &&

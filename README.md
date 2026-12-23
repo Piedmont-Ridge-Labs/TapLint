@@ -15,6 +15,25 @@ Catch touch-target, TalkBack, contrast, focus-order, and 200% font-scaling regre
 
 [How It Works](#how-it-works) • [What It Catches](#what-it-catches) • [Key Capabilities](#key-capabilities) • [Live Output](#live-pixel-8-pro-api-35-output) • [Quick Start](#quick-start) • [CLI Reference](#cli-reference) • [CI/CD](#github-actions-integration) • [Testing](#automated-testing) • [Roadmap](#roadmap)
 
+<br/>
+
+<table>
+  <tr>
+    <td align="center"><b>AnkiDroid · <code>WCAG 1.4.3</code></b><br/>2.35:1 button contrast (<code>#03A9F4</code> on <code>#E4F5FD</code>)</td>
+    <td align="center"><b>ntfy · <code>WCAG 4.1.2 / 2.4.3</code></b><br/>Unlabeled close button + 53dp backward focus jump</td>
+    <td align="center"><b>Exodus Privacy · <code>WCAG 1.4.3 / 2.4.6</code></b><br/>4.02:1 badge contrast + duplicate chip labels</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/showcase-ankidroid-contrast.png" width="230" alt="TapLint catching 2.35:1 button contrast in AnkiDroid" /></td>
+    <td align="center"><img src="docs/images/showcase-ntfy-focus-order.png" width="230" alt="TapLint catching unlabeled close button and inverted focus order in ntfy" /></td>
+    <td align="center"><img src="docs/images/showcase-exodus-badges.png" width="230" alt="TapLint catching low badge contrast and duplicate chip labels in Exodus Privacy" /></td>
+  </tr>
+</table>
+
+```bash
+npx --yes @piedmontridgelabs/taplint scan --apk app-debug.apk
+```
+
 </div>
 
 ---
@@ -54,7 +73,7 @@ flowchart LR
 | **#5** | UI component / icon contrast below `3.0:1` | `WCAG 1.4.11` | Google ATF `ImageContrastCheck` *(exempts photos, logos & decorative images)* | High-contrast icon tint (`>= 3.0:1`) |
 | **#6** | Fixed-height or ellipsized button clipped at `200%` font scale | `WCAG 1.4.4` | TapLint `FontScale200DeltaCheck` + `FontScale200ClipCheck` | `.defaultMinSize(minHeight = 48.dp)` + `softWrap = true` |
 | **#7** | Duplicate clickable speakable labels | `WCAG 2.4.6` | Google ATF `DuplicateSpeakableTextCheck` | Unique descriptive action label per control |
-| **#8** | Cyclic / broken TalkBack traversal order | `WCAG 2.4.3` | Google ATF `TraversalOrderCheck` | Acyclic logical focus traversal order |
+| **#8** | Cyclic or backward vertical TalkBack focus order | `WCAG 2.4.3` | Google ATF `TraversalOrderCheck` + TapLint `SpatialFocusOrderCheck` | Reorder sibling views or set `traversalIndex` / `accessibilityTraversalAfter` |
 
 ---
 

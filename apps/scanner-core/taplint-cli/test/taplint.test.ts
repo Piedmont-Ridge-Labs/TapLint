@@ -981,3 +981,88 @@ test('mergeAndAnalyzePasses skips ClassNameCheck on Material/AndroidX widgets wh
   assert.equal(merged[0].className, 'y1.g0');
   assert.equal(merged[0].measured, 'Obfuscated class y1.g0');
 });
+
+test('mergeAndAnalyzePasses detects backward vertical focus jumps (WCAG 2.4.3) without flagging multi-column grids', () => {
+  const pass1 = makeBasePass({
+    screens: [
+      {
+        ...makeBasePass().screens[0],
+        activityHint: 'Subscribe to topic',
+        screenWidthPx: 1344,
+        screenHeightPx: 2992,
+        density: 3,
+        violations: [],
+        nodes: [
+          {
+            nodeKey: 'checkbox_lower',
+            className: 'android.widget.CheckBox',
+            resourceId: 'add_dialog_subscribe_use_another_server_checkbox',
+            text: 'Use another server',
+            contentDescription: '',
+            isClickable: true,
+            bounds: { left: 72, top: 750, right: 1272, bottom: 894 },
+            widthDp: 400,
+            heightDp: 48,
+          },
+          {
+            nodeKey: 'edittext_higher',
+            className: 'android.widget.EditText',
+            resourceId: 'add_dialog_subscribe_topic_text',
+            text: 'Topic name, e.g. phils_alerts',
+            contentDescription: '',
+            isClickable: true,
+            bounds: { left: 72, top: 592, right: 1272, bottom: 759 },
+            widthDp: 400,
+            heightDp: 56,
+          },
+        ],
+      },
+      {
+        ...makeBasePass().screens[0],
+        screenIndex: 2,
+        screenHash: 'hash002',
+        activityHint: 'Two-column grid',
+        screenWidthPx: 1344,
+        screenHeightPx: 2992,
+        density: 3,
+        violations: [],
+        nodes: [
+          {
+            nodeKey: 'col1_bottom',
+            className: 'android.widget.Button',
+            resourceId: 'left_col_btn',
+            text: 'Left column bottom',
+            contentDescription: '',
+            isClickable: true,
+            bounds: { left: 48, top: 1000, right: 620, bottom: 1144 },
+            widthDp: 190,
+            heightDp: 48,
+          },
+          {
+            nodeKey: 'col2_top',
+            className: 'android.widget.Button',
+            resourceId: 'right_col_btn',
+            text: 'Right column top',
+            contentDescription: '',
+            isClickable: true,
+            bounds: { left: 680, top: 400, right: 1296, bottom: 544 },
+            widthDp: 205,
+            heightDp: 48,
+          },
+        ],
+      },
+    ],
+  });
+  const pass2 = makeBasePass({
+    passName: 'pass2',
+    fontScale: 2.0,
+    screens: [{ ...pass1.screens[0], fontScale: 2.0, violations: [], nodes: [] }],
+  });
+
+  const merged = mergeAndAnalyzePasses(pass1, pass2);
+  const focusFindings = merged.filter((v) => v.wcagId === 'WCAG 2.4.3');
+  assert.equal(focusFindings.length, 1);
+  assert.equal(focusFindings[0].checkEngine, 'TapLint · SpatialFocusOrderCheck');
+  assert.equal(focusFindings[0].resourceTag, 'add_dialog_subscribe_topic_text');
+  assert.ok(focusFindings[0].title.includes('Focus jumps up'));
+});

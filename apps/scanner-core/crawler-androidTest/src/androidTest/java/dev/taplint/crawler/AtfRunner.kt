@@ -141,6 +141,16 @@ object AtfRunner {
                     if (isEmptyListContainer) continue
                 }
 
+                // Skip ClassNameCheck false positives on standard Material / AndroidX widgets
+                // (e.g. com.google.android.material.floatingactionbutton.FloatingActionButton)
+                if (checkName.contains("ClassName", ignoreCase = true)) {
+                    val isStandardUiLib = cls.startsWith("com.google.android.material.") ||
+                        cls.startsWith("androidx.") ||
+                        msg.contains("com.google.android.material.") ||
+                        msg.contains("androidx.")
+                    if (isStandardUiLib) continue
+                }
+
                 // WCAG 2.5.8 Inline Exception: skip TouchTargetSizeCheck on inline WebView DOM links/citations
                 // (e.g. <a href> spans inside article prose) while keeping native Android/Compose controls.
                 if (checkName.contains("TouchTargetSize", ignoreCase = true) && resId.isBlank()) {

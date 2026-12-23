@@ -180,6 +180,22 @@ function buildComposeDiff(
       '+     android:screenOrientation="unspecified" />',
     ].join('\n');
   }
+  if (wcagId.includes('2.4.3')) {
+    if (isXml) {
+      return [
+        `// ${locHeader} — ${measured}`,
+        '- <!-- Lower control appears earlier in XML/accessibility tree than this control -->',
+        '+ <!-- Reorder sibling views to match top-to-bottom visual order, or set: -->',
+        `+ android:accessibilityTraversalAfter="@+id/${resourceTag || 'previous_control'}"`,
+      ].join('\n');
+    }
+    return [
+      `// ${locHeader} — ${measured}`,
+      '- // TalkBack focus jumps backwards vertically across controls in the same column',
+      '+ Modifier.semantics { isTraversalGroup = true }',
+      '+ // Or assign explicit Modifier.semantics { traversalIndex = ... } in top-to-bottom order',
+    ].join('\n');
+  }
   return `// Remediate ${wcagId} on ${locHeader} (${measured})`;
 }
 
@@ -198,7 +214,11 @@ function deriveTitle(v: RawViolation): string {
   if (v.wcagId.includes('1.4.3')) return `Low text contrast (${v.measured})`;
   if (v.wcagId.includes('1.4.4')) return 'Button label clipped at 200% system font scale';
   if (v.wcagId.includes('1.3.4')) return 'Screen locked to portrait orientation (WCAG 1.3.4)';
-  if (v.wcagId.includes('2.4.3')) return 'Broken TalkBack focus traversal order';
+  if (v.wcagId.includes('2.4.3')) {
+    return v.measured && v.measured.startsWith('Focus jumps up')
+      ? v.measured
+      : 'Broken TalkBack focus traversal order';
+  }
   return v.message || v.wcagName;
 }
 
@@ -234,6 +254,43 @@ function isLeafButtonOrTextWidget(className: string): boolean {
     simple.endsWith('ViewGroup') ||
     simple.endsWith('Container') ||
     simple.endsWith('EditText')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const FOCUS_ORDER_CONTAINER_CLASSES = new Set([
+  'LinearLayout',
+  'LinearLayoutCompat',
+  'FrameLayout',
+  'RelativeLayout',
+  'ConstraintLayout',
+  'CoordinatorLayout',
+  'RecyclerView',
+  'ListView',
+  'ScrollView',
+  'NestedScrollView',
+  'HorizontalScrollView',
+  'ViewGroup',
+  'Toolbar',
+  'TabLayout',
+  'ActionBar',
+  'CardView',
+  'MaterialCardView',
+  'FloatingActionButton',
+  'ExtendedFloatingActionButton',
+]);
+
+function isInteractiveFocusControl(className: string): boolean {
+  const simple = className.split('.').pop() || '';
+  if (!simple) return false;
+  if (FOCUS_ORDER_CONTAINER_CLASSES.has(simple)) return false;
+  if (
+    simple.endsWith('Layout') ||
+    simple.endsWith('ViewGroup') ||
+    simple.endsWith('Container') ||
+    simple.endsWith('FloatingActionButton')
   ) {
     return false;
   }
@@ -438,6 +495,53 @@ export function mergeAndAnalyzePasses(
         contentDescription: n.contentDescription,
         bounds: n.bounds,
       });
+    }
+  }
+
+  // 4. Spatial Focus Order Check (WCAG 2.4.3): detect backward vertical TalkBack focus jumps
+  // within the same visual column in Pass 1 (e.g., lower CheckBox traversed before higher EditText).
+  for (const screen of pass1.screens) {
+    const density = screen.density > 0 ? screen.density : 3;
+    const chromeMarginPx = Math.round(96 * density);
+    const minJumpUpPx = Math.round(48 * density);
+    const rowOverlapSlackPx = Math.round(16 * density);
+
+    const focusables = screen.nodes.filter((n) => {
+      if (!n.isClickable || !isInteractiveFocusControl(n.className)) return false;
+      const w = n.bounds.right - n.bounds.left;
+      const h = n.bounds.bottom - n.bounds.top;
+      if (w <= 0 || h <= 0) return false;
+      return n.bounds.top >= chromeMarginPx && n.bounds.bottom <= screen.screenHeightPx - chromeMarginPx;
+    });
+
+    for (let i = 1; i < focusables.length; i++) {
+      const prev = focusables[i - 1];
+      const curr = focusables[i];
+      const prevW = prev.bounds.right - prev.bounds.left;
+      const currW = curr.bounds.right - curr.bounds.left;
+      const overlapX = Math.min(prev.bounds.right, curr.bounds.right) - Math.max(prev.bounds.left, curr.bounds.left);
+      if (overlapX < 0.5 * Math.min(prevW, currW)) continue;
+
+      const jumpUpPx = prev.bounds.top - curr.bounds.top;
+      if (jumpUpPx >= minJumpUpPx && curr.bounds.bottom <= prev.bounds.top + rowOverlapSlackPx) {
+        const jumpUpDp = Math.round(jumpUpPx / density);
+        const prevName = prev.text || prev.contentDescription || prev.resourceId || prev.className.split('.').pop() || 'previous control';
+        const currName = curr.text || curr.contentDescription || curr.resourceId || curr.className.split('.').pop() || 'control';
+        pushFinding(screen, 'pass1', 'Pass 1 (1.0x)', {
+          checkClass: 'TapLint · SpatialFocusOrderCheck',
+          severity: 'Serious',
+          wcagId: 'WCAG 2.4.3',
+          wcagName: 'Focus Order',
+          message: `TalkBack focus jumps up ${jumpUpDp}dp from "${prevName}" (y=${prev.bounds.top}) to "${currName}" (y=${curr.bounds.top}) in the same column.`,
+          measured: `Focus jumps up ${jumpUpDp}dp from "${prevName}" to "${currName}"`,
+          required: 'Top-to-bottom, left-to-right visual focus traversal order',
+          className: curr.className,
+          resourceId: curr.resourceId,
+          text: curr.text,
+          contentDescription: curr.contentDescription,
+          bounds: curr.bounds,
+        });
+      }
     }
   }
 

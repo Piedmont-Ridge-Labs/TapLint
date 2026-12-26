@@ -28,6 +28,7 @@ import {
 } from './reporters.js';
 import { writeSarifReport } from './sarif.js';
 import { startReportServer } from './server.js';
+import { sendAnonymousTelemetry } from './telemetry.js';
 import type { CrawlPassReport, FailOnLevel, TapLintReport } from './types.js';
 
 function getArg(args: string[], flag: string, fallback?: string): string | undefined {
@@ -344,6 +345,11 @@ async function runRealScan(args: string[]): Promise<void> {
     pass2,
   });
 
+  await sendAnonymousTelemetry(
+    { command: 'scan', status: blockingCount === 0 ? 'passed' : 'failed' },
+    { args },
+  );
+
   if (failOnViolations && blockingCount > 0) {
     process.exit(1);
   }
@@ -463,6 +469,8 @@ async function runDemo(args: string[]): Promise<void> {
     pass1,
     pass2,
   });
+
+  await sendAnonymousTelemetry({ command: 'demo', status: 'completed' }, { args });
 }
 
 async function runServe(args: string[]): Promise<void> {

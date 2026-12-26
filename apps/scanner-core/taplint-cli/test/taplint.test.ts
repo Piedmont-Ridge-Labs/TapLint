@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -22,6 +23,10 @@ import {
 } from '../src/reporters.js';
 import { writeSarifReport } from '../src/sarif.js';
 import { startReportServer } from '../src/server.js';
+import {
+  isTelemetryDisabled,
+  sendAnonymousTelemetry,
+} from '../src/telemetry.js';
 import type { CrawlPassReport, TapLintReport } from '../src/types.js';
 
 function makeBasePass(overrides: Partial<CrawlPassReport> = {}): CrawlPassReport {
@@ -1065,4 +1070,59 @@ test('mergeAndAnalyzePasses detects backward vertical focus jumps (WCAG 2.4.3) w
   assert.equal(focusFindings[0].checkEngine, 'TapLint · SpatialFocusOrderCheck');
   assert.equal(focusFindings[0].resourceTag, 'add_dialog_subscribe_topic_text');
   assert.ok(focusFindings[0].title.includes('Focus jumps up'));
+});
+
+test('sendAnonymousTelemetry respects opt-out flags and sends only 5 anonymous keys', async () => {
+  assert.equal(isTelemetryDisabled(['--no-telemetry'], {}), true);
+  assert.equal(isTelemetryDisabled([], { DO_NOT_TRACK: '1' }), true);
+  assert.equal(isTelemetryDisabled([], { TAPLINT_NO_TELEMETRY: 'true' }), true);
+  assert.equal(isTelemetryDisabled([], {}), false);
+
+  const received: Array<Record<string, unknown>> = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += String(chunk);
+    });
+    req.on('end', () => {
+      received.push(JSON.parse(raw) as Record<string, unknown>);
+      res.writeHead(204);
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const endpoint = `http://127.0.0.1:${address.port}/api/ping`;
+
+  try {
+    // Opt-out must suppress HTTP request
+    const skipped = await sendAnonymousTelemetry(
+      { command: 'scan', status: 'passed' },
+      { env: { DO_NOT_TRACK: '1' }, endpoint },
+    );
+    assert.equal(skipped, false);
+    assert.equal(received.length, 0);
+
+    // Enabled ping must send strictly the 5 anonymous fields
+    const sent = await sendAnonymousTelemetry(
+      { command: 'scan', status: 'failed' },
+      { env: { GITHUB_ACTIONS: 'true' }, endpoint },
+    );
+    assert.equal(sent, true);
+    assert.equal(received.length, 1);
+    assert.deepEqual(Object.keys(received[0]).sort(), ['command', 'isCi', 'os', 'status', 'version']);
+    assert.equal(received[0].command, 'scan');
+    assert.equal(received[0].status, 'failed');
+    assert.equal(received[0].isCi, true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  // Unreachable endpoint must resolve cleanly without throwing
+  const offlineOk = await sendAnonymousTelemetry(
+    { command: 'demo', status: 'completed' },
+    { env: {}, endpoint: 'http://127.0.0.1:1/unreachable', timeoutMs: 200 },
+  );
+  assert.equal(offlineOk, false);
 });

@@ -330,12 +330,33 @@ jobs:
 | `scan` | `--out <dir>` | `./taplint-output` | Output directory for reports, screenshots, SARIF, and crawl videos |
 | `scan` | `--no-record` | `false` | Skip MP4 screen recording during Pass 1 & Pass 2 |
 | `scan` | `--no-fail` | `false` | Exit `0` even when blocking WCAG violations are found |
+| `scan` | `--no-telemetry` | `false` | Disable anonymous usage ping for this run |
 | `scan` | `--crawler-apk <path>` | Sibling build output | Override `crawler-androidTest-debug.apk` path |
 | `scan` | `--crawler-test-apk <path>` | Sibling build output | Override `crawler-androidTest-debug-androidTest.apk` path |
 | `serve` | `[dir]` / `--dir <dir>` | `./taplint-output` | Directory containing `audit-report.html` (or `index.html`) |
 | `serve` | `--port <n>` | `4174` | Local HTTP port for the `206 Partial Content` range server |
 | `serve` | `--host <addr>` | `127.0.0.1` | Bind host address |
 | `demo` | `--out <dir>` | `./taplint-demo-output` | Generate synthetic annotated screenshots and all report formats without an emulator |
+
+---
+
+## Anonymous Telemetry
+
+To understand overall CLI adoption and CI usage, `taplint-cli` sends a single best-effort anonymous ping to `https://taplint.com/api/ping` on `scan` and `demo` completion (1.5s timeout; errors silently ignored):
+
+```json
+{
+  "command": "scan",
+  "version": "0.1.6",
+  "os": "linux",
+  "isCi": true,
+  "status": "passed"
+}
+```
+
+**Never collected:** package names, APK paths, repository names, source code, findings, IP addresses, or any personal data.
+
+**Opt out anytime:** set `DO_NOT_TRACK=1`, set `TAPLINT_NO_TELEMETRY=1`, or pass `--no-telemetry`.
 
 ---
 

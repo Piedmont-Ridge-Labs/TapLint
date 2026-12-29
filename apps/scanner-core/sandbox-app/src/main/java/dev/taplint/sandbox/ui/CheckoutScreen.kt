@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
  * TapLint v0 Sandbox Checkout Screen.
  *
  * Intentionally embeds 4 core WCAG 2.1 Level AA violations for deterministic E2E testing:
- *  #1 Touch target 32dp x 32dp (WCAG 2.5.5 / 2.5.8 — below 48dp minimum)
+ *  #1 Touch target 32dp x 32dp (Android 48dp guideline / potential WCAG 2.5.5 AAA; passes 24px WCAG 2.5.8 AA)
  *  #2 Missing contentDescription on top-bar IconButton (WCAG 4.1.2)
  *  #3 Low text contrast #999999 on #FFFFFF (2.85:1 vs 4.5:1 WCAG 1.4.3)
  *  #4 Clipped button label at 200% system font scale (height(40.dp), maxLines=1, WCAG 1.4.4)
@@ -179,7 +179,7 @@ fun CheckoutScreen(
                             color = Color(0xFF111111),
                         )
 
-                        // INTENTIONAL VIOLATION #1 (WCAG 2.5.5 / 2.5.8) when !cleanMode:
+                        // INTENTIONAL VIOLATION #1 (Android 48dp guideline / potential WCAG 2.5.5 AAA) when !cleanMode:
                         // Interactive target constrained to 32dp x 32dp (< 48dp minimum), disabling
                         // Compose's implicit 48dp touch-target padding just like tight/custom controls.
                         val baseViewConfig = LocalViewConfiguration.current

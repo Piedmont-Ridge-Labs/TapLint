@@ -54,11 +54,11 @@ function makeBasePass(overrides: Partial<CrawlPassReport> = {}): CrawlPassReport
           {
             checkClass: 'Google ATF · TouchTargetSizeCheck',
             severity: 'Serious',
-            wcagId: 'WCAG 2.5.5 / 2.5.8',
-            wcagName: 'Target Size (Enhanced / Minimum)',
+            wcagId: 'Android 48dp / WCAG 2.5.5',
+            wcagName: 'Touch Target Size (Android; potential WCAG 2.5.5 AAA)',
             message: 'View is 32dp x 32dp.',
             measured: '32dp x 32dp',
-            required: '48dp x 48dp minimum',
+            required: '48dp x 48dp (Android); 44px AAA (WCAG 2.5.5, exceptions apply)',
             className: 'android.view.View',
             resourceId: 'copay_info_tooltip_btn',
             text: '',
@@ -133,13 +133,123 @@ test('mergeAndAnalyzePasses detects all 4 WCAG criteria and deduplicates Pass 1/
     merged.map((v) => v.id),
     [1, 2, 3, 4],
   );
-  assert.ok(merged.some((v) => v.wcagId.includes('2.5.5') && v.composeDiff.includes('minimumInteractiveComponentSize')));
+  assert.ok(merged.some((v) => v.wcagId === 'Android 48dp / WCAG 2.5.5' && v.composeDiff.includes('minimumInteractiveComponentSize')));
   assert.ok(merged.some((v) => v.wcagId === 'WCAG 4.1.2' && v.composeDiff.includes('contentDescription')));
   assert.ok(merged.some((v) => v.wcagId === 'WCAG 1.4.3' && v.composeDiff.includes('0xFF595959')));
   const fontBug = merged.find((v) => v.wcagId === 'WCAG 1.4.4');
   assert.ok(fontBug, 'Expected WCAG 1.4.4 cross-pass finding');
   assert.equal(fontBug.passDetected, 'Pass 2 (2.0x Font Scale)');
   assert.ok(fontBug.composeDiff.includes('defaultMinSize(minHeight = 48.dp)'));
+});
+
+test('mergeAndAnalyzePasses separates Android 48dp guideline from WCAG 2.5.8 (24px) and 2.5.5 (44px) boundaries', () => {
+  const cases = [
+    { measured: '20dp x 20dp', expectedId: 'Android 48dp / WCAG 2.5.8', expectedSeverity: 'Serious', expectExceptions: true },
+    { measured: '24dp x 48dp', expectedId: 'Android 48dp / WCAG 2.5.5', expectedSeverity: 'Serious', expectExceptions: true },
+    { measured: '32dp x 32dp', expectedId: 'Android 48dp / WCAG 2.5.5', expectedSeverity: 'Serious', expectExceptions: true },
+    { measured: '43dp x 48dp', expectedId: 'Android 48dp / WCAG 2.5.5', expectedSeverity: 'Serious', expectExceptions: true },
+    { measured: '44dp x 48dp', expectedId: 'Android 48dp', expectedSeverity: 'Moderate', expectExceptions: false },
+    { measured: '45dp x 48dp', expectedId: 'Android 48dp', expectedSeverity: 'Moderate', expectExceptions: false },
+    { measured: 'Below 48dp target', expectedId: 'Android 48dp', expectedSeverity: 'Moderate', expectExceptions: false },
+  ];
+
+  for (const tc of cases) {
+    const pass1 = makeBasePass({
+      screens: [
+        {
+          ...makeBasePass().screens[0],
+          violations: [
+            {
+              checkClass: 'Google ATF · TouchTargetSizeCheck',
+              severity: 'Serious',
+              wcagId: 'WCAG 2.5.5 / 2.5.8', // legacy crawler input should be normalized
+              wcagName: 'Target Size (Enhanced / Minimum)',
+              message: `This item's size is ${tc.measured}. Consider making this touch target 48dp wide and 48dp high or larger.`,
+              measured: tc.measured,
+              required: '48dp x 48dp minimum',
+              className: 'android.widget.Button',
+              resourceId: 'btn_test',
+              text: 'OK',
+              contentDescription: '',
+              bounds: { left: 0, top: 0, right: 100, bottom: 100 },
+            },
+          ],
+          nodes: [],
+        },
+      ],
+    });
+    const pass2 = makeBasePass({ passName: 'pass2', fontScale: 2.0, screens: [] });
+    const merged = mergeAndAnalyzePasses(pass1, pass2);
+    assert.equal(merged.length, 1, `Expected 1 finding for ${tc.measured}`);
+    assert.equal(merged[0].wcagId, tc.expectedId, `Unexpected wcagId for ${tc.measured}`);
+    assert.equal(merged[0].severity, tc.expectedSeverity, `Unexpected severity for ${tc.measured}`);
+    if (tc.expectExceptions) {
+      assert.ok(merged[0].required.includes('exceptions apply'), `Expected exceptions caveat for ${tc.measured}`);
+    } else {
+      assert.ok(!merged[0].wcagId.includes('2.5.'), `Did not expect WCAG 2.5.x for ${tc.measured}`);
+    }
+  }
+
+  // Verify SARIF emits distinct rule IDs, help URIs, and severity levels for 44-47dp vs <24dp vs 24-43dp
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taplint-target-sarif-'));
+  try {
+    const sarifViolations = ['20dp x 20dp', '32dp x 32dp', '45dp x 48dp'].map((measured, idx) => {
+      const p1 = makeBasePass({
+        screens: [
+          {
+            ...makeBasePass().screens[0],
+            violations: [
+              {
+                checkClass: 'Google ATF · TouchTargetSizeCheck',
+                severity: 'Serious',
+                wcagId: 'WCAG 2.5.5 / 2.5.8',
+                wcagName: 'Target Size (Enhanced / Minimum)',
+                message: `View is ${measured}.`,
+                measured,
+                required: '48dp x 48dp minimum',
+                className: 'android.widget.Button',
+                resourceId: `btn_${idx}`,
+                text: 'OK',
+                contentDescription: '',
+                bounds: { left: 0, top: idx * 100, right: 100, bottom: idx * 100 + 80 },
+              },
+            ],
+            nodes: [],
+          },
+        ],
+      });
+      const v = mergeAndAnalyzePasses(p1, makeBasePass({ passName: 'pass2', fontScale: 2.0, screens: [] }))[0];
+      return { ...v, id: idx + 1 };
+    });
+    const sarifPath = writeSarifReport(tmpDir, {
+      generatedAt: '2026-12-29T00:00:00.000Z',
+      target: { packageName: 'dev.taplint.test', apkPath: 'app.apk', mode: 'debug' },
+      environment: { androidApi: 35, deviceModel: 'Pixel_API_35' },
+      summary: {
+        wcagStandard: 'WCAG 2.1 Level AA',
+        regulatoryScope: ['ADA Title II'],
+        status: 'FAIL',
+        readinessScore: 70,
+        totalScreensCrawled: 1,
+        cleanScreens: 0,
+        violationsCount: 3,
+        criticalCount: 0,
+        seriousCount: 2,
+      },
+      violations: sarifViolations,
+      screenshots: [],
+      recordings: [],
+    });
+    const sarif = JSON.parse(fs.readFileSync(sarifPath, 'utf8'));
+    const rules = sarif.runs[0].tool.driver.rules;
+    const results = sarif.runs[0].results;
+    assert.ok(rules.some((r: { id: string; helpUri: string }) => r.id === 'TAPLINT-WCAG-2.5.8' && r.helpUri.includes('target-size-minimum')));
+    assert.ok(rules.some((r: { id: string; helpUri: string }) => r.id === 'TAPLINT-WCAG-2.5.5' && r.helpUri.includes('WCAG21/Understanding/target-size')));
+    assert.ok(rules.some((r: { id: string; helpUri: string; properties: { 'problem.severity': string } }) => r.id === 'TAPLINT-ANDROID-TOUCH-TARGET-48DP' && r.helpUri.includes('support.google.com/accessibility/android') && r.properties['problem.severity'] === 'recommendation'));
+    assert.equal(results.find((r: { ruleId: string }) => r.ruleId === 'TAPLINT-ANDROID-TOUCH-TARGET-48DP').level, 'note');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('mergeAndAnalyzePasses reports zero violations for clean reflowable screen', () => {

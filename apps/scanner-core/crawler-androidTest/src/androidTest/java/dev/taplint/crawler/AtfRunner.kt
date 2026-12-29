@@ -249,6 +249,35 @@ object AtfRunner {
         val requiredHint: String,
     )
 
+    private fun classifyTouchTarget(wDp: Int, hDp: Int): WcagMapping {
+        val hasDims = wDp > 0 && hDp > 0
+        val sizeHint = if (hasDims) "${wDp}dp x ${hDp}dp" else "Below 48dp target"
+        val minDim = if (hasDims) minOf(wDp, hDp) else -1
+        return when {
+            hasDims && minDim < 24 -> WcagMapping(
+                wcagId = "Android 48dp / WCAG 2.5.8",
+                wcagName = "Touch Target Size (Android; potential WCAG 2.5.8 AA / 2.5.5 AAA)",
+                severity = "Serious",
+                measuredHint = sizeHint,
+                requiredHint = "48dp x 48dp (Android); 24px AA / 44px AAA (WCAG, exceptions apply)",
+            )
+            hasDims && minDim < 44 -> WcagMapping(
+                wcagId = "Android 48dp / WCAG 2.5.5",
+                wcagName = "Touch Target Size (Android; potential WCAG 2.5.5 AAA)",
+                severity = "Serious",
+                measuredHint = sizeHint,
+                requiredHint = "48dp x 48dp (Android); 44px AAA (WCAG 2.5.5, exceptions apply)",
+            )
+            else -> WcagMapping(
+                wcagId = "Android 48dp",
+                wcagName = "Touch Target Size (Android Guideline)",
+                severity = "Moderate",
+                measuredHint = sizeHint,
+                requiredHint = "48dp x 48dp (Android recommendation)",
+            )
+        }
+    }
+
     private fun mapCheckToWcag(
         checkName: String,
         type: AccessibilityCheckResult.AccessibilityCheckResultType,
@@ -265,14 +294,7 @@ object AtfRunner {
             checkName.contains("TouchTargetSize", ignoreCase = true) -> {
                 val wDp = kotlin.math.round(bounds.widthPx / density).toInt()
                 val hDp = kotlin.math.round(bounds.heightPx / density).toInt()
-                val sizeHint = if (wDp > 0 && hDp > 0) "${wDp}dp x ${hDp}dp" else "Below 48dp target"
-                WcagMapping(
-                    wcagId = "WCAG 2.5.5 / 2.5.8",
-                    wcagName = "Target Size (Enhanced / Minimum)",
-                    severity = "Serious",
-                    measuredHint = sizeHint,
-                    requiredHint = "48dp x 48dp minimum",
-                )
+                classifyTouchTarget(wDp, hDp)
             }
             checkName.contains("ClassName", ignoreCase = true) -> WcagMapping(
                 wcagId = "WCAG 4.1.2",

@@ -24,7 +24,7 @@ function buildComposeDiff(
     ? `${sourceLocation.filePath}:${sourceLocation.line} (${resourceTag || 'node'})`
     : `${resourceTag || 'node'}`;
 
-  if (wcagId.includes('2.5')) {
+  if (wcagId.includes('Android 48dp') || wcagId.includes('2.5')) {
     if (isXml) {
       return [
         `// ${locHeader} — measured ${measured}`,
@@ -199,8 +199,52 @@ function buildComposeDiff(
   return `// Remediate ${wcagId} on ${locHeader} (${measured})`;
 }
 
+export function classifyTouchTarget(measured: string): {
+  wcagId: string;
+  wcagName: string;
+  severity: 'Serious' | 'Moderate';
+  required: string;
+} {
+  const dimMatch = measured.match(/(\d+)\s*dp\s*x\s*(\d+)\s*dp/i);
+  const wDp = dimMatch ? Number(dimMatch[1]) : 0;
+  const hDp = dimMatch ? Number(dimMatch[2]) : 0;
+  const hasDims = wDp > 0 && hDp > 0;
+  const minDim = hasDims ? Math.min(wDp, hDp) : -1;
+
+  if (hasDims && minDim < 24) {
+    return {
+      wcagId: 'Android 48dp / WCAG 2.5.8',
+      wcagName: 'Touch Target Size (Android; potential WCAG 2.5.8 AA / 2.5.5 AAA)',
+      severity: 'Serious',
+      required: '48dp x 48dp (Android); 24px AA / 44px AAA (WCAG, exceptions apply)',
+    };
+  }
+  if (hasDims && minDim < 44) {
+    return {
+      wcagId: 'Android 48dp / WCAG 2.5.5',
+      wcagName: 'Touch Target Size (Android; potential WCAG 2.5.5 AAA)',
+      severity: 'Serious',
+      required: '48dp x 48dp (Android); 44px AAA (WCAG 2.5.5, exceptions apply)',
+    };
+  }
+  return {
+    wcagId: 'Android 48dp',
+    wcagName: 'Touch Target Size (Android Guideline)',
+    severity: 'Moderate',
+    required: '48dp x 48dp (Android recommendation)',
+  };
+}
+
 function deriveTitle(v: RawViolation): string {
-  if (v.wcagId.includes('2.5')) return `Touch target ${v.measured} below 48dp minimum`;
+  if (v.checkClass.includes('TouchTargetSize') || v.wcagId.includes('Android 48dp') || v.wcagId.includes('2.5')) {
+    if (v.wcagId.includes('2.5.8')) {
+      return `Touch target ${v.measured} below 48dp Android guideline (potential WCAG 2.5.8 AA)`;
+    }
+    if (v.wcagId.includes('2.5.5')) {
+      return `Touch target ${v.measured} below 48dp Android guideline (potential WCAG 2.5.5 AAA)`;
+    }
+    return `Touch target ${v.measured} below 48dp Android guideline`;
+  }
   if (v.checkClass.includes('ClassNameCheck')) {
     return `Obfuscated accessibility className (${v.measured})`;
   }
@@ -337,6 +381,18 @@ export function mergeAndAnalyzePasses(
       };
     }
 
+    // Defense-in-depth: normalize TouchTargetSizeCheck so Android 48dp is separated from WCAG 2.5.8 (24px AA) and 2.5.5 (44px AAA)
+    if (raw.checkClass.includes('TouchTargetSize')) {
+      const targetInfo = classifyTouchTarget(raw.measured || '');
+      normalizedRaw = {
+        ...raw,
+        severity: targetInfo.severity,
+        wcagId: targetInfo.wcagId,
+        wcagName: targetInfo.wcagName,
+        required: targetInfo.required,
+      };
+    }
+
     // Defense-in-depth: skip ClassNameCheck false positives on standard Material / AndroidX widgets
     if (
       normalizedRaw.checkClass.includes('ClassNameCheck') &&
@@ -401,7 +457,12 @@ export function mergeAndAnalyzePasses(
       screenshotFile: `${passDir}/${screen.screenshotFile}`,
       annotatedScreenshotFile: annotatedFile,
       passDetected: passLabel,
-      severity: normalizedRaw.severity === 'Critical' ? 'Critical' : 'Serious',
+      severity:
+        normalizedRaw.severity === 'Critical'
+          ? 'Critical'
+          : normalizedRaw.severity === 'Moderate'
+            ? 'Moderate'
+            : 'Serious',
       wcagId: normalizedRaw.wcagId,
       wcagName: normalizedRaw.wcagName,
       checkEngine: normalizedRaw.checkClass,

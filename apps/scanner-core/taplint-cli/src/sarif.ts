@@ -17,12 +17,16 @@ interface SarifRule {
 
 function toSarifRuleId(wcagId: string): string {
   const codeMatch = wcagId.match(/(\d+\.\d+\.\d+)/);
-  return codeMatch ? `TAPLINT-WCAG-${codeMatch[1]}` : 'TAPLINT-WCAG-AA';
+  if (codeMatch) return `TAPLINT-WCAG-${codeMatch[1]}`;
+  if (wcagId.includes('Android 48dp')) return 'TAPLINT-ANDROID-TOUCH-TARGET-48DP';
+  return 'TAPLINT-WCAG-AA';
 }
 
 function wcagHelpUri(wcagId: string): string {
   if (wcagId.includes('4.1.2')) return 'https://www.w3.org/WAI/WCAG21/Understanding/name-role-value.html';
-  if (wcagId.includes('2.5')) return 'https://www.w3.org/WAI/WCAG21/Understanding/target-size.html';
+  if (wcagId.includes('2.5.8')) return 'https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html';
+  if (wcagId.includes('2.5.5')) return 'https://www.w3.org/WAI/WCAG21/Understanding/target-size.html';
+  if (wcagId.includes('Android 48dp')) return 'https://support.google.com/accessibility/android/answer/7101858';
   if (wcagId.includes('1.4.11')) return 'https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast.html';
   if (wcagId.includes('1.4.3')) return 'https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html';
   if (wcagId.includes('1.4.4')) return 'https://www.w3.org/WAI/WCAG21/Understanding/resize-text.html';
@@ -34,6 +38,7 @@ function wcagHelpUri(wcagId: string): string {
 
 function buildRule(v: AnnotatedViolation): SarifRule {
   const ruleId = toSarifRuleId(v.wcagId);
+  const isAndroidOnly = ruleId === 'TAPLINT-ANDROID-TOUCH-TARGET-48DP';
   return {
     id: ruleId,
     name: v.wcagName.replace(/[^A-Za-z0-9]/g, '') || ruleId,
@@ -41,13 +46,18 @@ function buildRule(v: AnnotatedViolation): SarifRule {
       text: `${v.wcagId} — ${v.wcagName}`,
     },
     fullDescription: {
-      text: `Automated Android WCAG 2.1 Level AA check via ${v.checkEngine}. Required: ${v.required}.`,
+      text: isAndroidOnly
+        ? `Automated Android platform guideline check via ${v.checkEngine}. Required: ${v.required}.`
+        : `Automated Android accessibility check via ${v.checkEngine}. Required: ${v.required}.`,
     },
     helpUri: wcagHelpUri(v.wcagId),
     properties: {
-      tags: ['accessibility', 'wcag-2.1-aa', 'android', 'ada-title-ii'],
+      tags: isAndroidOnly
+        ? ['accessibility', 'android', 'android-touch-target']
+        : ['accessibility', 'wcag', 'android', 'ada-title-ii'],
       precision: 'high',
-      'problem.severity': v.severity === 'Critical' ? 'error' : 'warning',
+      'problem.severity':
+        v.severity === 'Critical' ? 'error' : v.severity === 'Serious' ? 'warning' : 'recommendation',
     },
   };
 }
@@ -100,7 +110,7 @@ export function buildSarifDocument(
 
     const entry: Record<string, unknown> = {
       ruleId,
-      level: v.severity === 'Critical' ? 'error' : 'warning',
+      level: v.severity === 'Critical' ? 'error' : v.severity === 'Serious' ? 'warning' : 'note',
       message: { text: detailParts.join(' · ') },
       locations: [{ physicalLocation }],
       ...(v.fingerprint

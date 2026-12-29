@@ -20,7 +20,7 @@ export interface NodeSnapshot {
 
 export interface RawViolation {
   checkClass: string;
-  severity: 'Critical' | 'Serious' | string;
+  severity: 'Critical' | 'Serious' | 'Moderate' | string;
   wcagId: string;
   wcagName: string;
   message: string;
@@ -139,7 +139,7 @@ export interface AnnotatedViolation {
   screenshotFile: string;
   annotatedScreenshotFile: string;
   passDetected: 'Pass 1 (1.0x)' | 'Pass 2 (2.0x Font Scale)';
-  severity: 'Critical' | 'Serious';
+  severity: 'Critical' | 'Serious' | 'Moderate';
   wcagId: string;
   wcagName: string;
   checkEngine: string;

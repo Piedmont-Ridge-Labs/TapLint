@@ -66,7 +66,7 @@ flowchart LR
 
 | # | Violation Class | WCAG 2.1 AA Criterion | Detection Engine | Auto-Suggested Fix |
 | :---: | :--- | :--- | :--- | :--- |
-| **#1** | Touch target below `48dp × 48dp` | `WCAG 2.5.5 / 2.5.8` | Google ATF `TouchTargetSizeCheck` | `Modifier.minimumInteractiveComponentSize()` + `sizeIn(minWidth = 48.dp, minHeight = 48.dp)` |
+| **#1** | Touch target below `48dp × 48dp` | `Android 48dp` (`WCAG 2.5.8` `<24px AA`, `2.5.5` `<44px AAA`, exceptions apply) | Google ATF `TouchTargetSizeCheck` | `Modifier.minimumInteractiveComponentSize()` + `sizeIn(minWidth = 48.dp, minHeight = 48.dp)` |
 | **#2** | Missing TalkBack label / `contentDescription` | `WCAG 4.1.2` | Google ATF `SpeakableTextPresentCheck` | `contentDescription = stringResource(...)` |
 | **#3** | Obfuscated / unresolvable accessibility `className` | `WCAG 4.1.2` | Google ATF `ClassNameCheck` | Standard Compose/Android semantics role or ProGuard/R8 keep rule |
 | **#4** | Text contrast below `4.5:1` (`3.0:1` large) | `WCAG 1.4.3` | Google ATF `TextContrastCheck` *(occluded-overlay filtered)* | AA-compliant foreground color (e.g. `Color(0xFF595959)`) |
@@ -144,7 +144,7 @@ Real screenshots and PR comment output captured automatically by `taplint-cli` o
 > | # | Severity | WCAG Criterion | Finding | Location | Measured |
 > | :---: | :--- | :--- | :--- | :--- | :--- |
 > | **#1** | Critical | `WCAG 4.1.2` | Missing contentDescription on interactive icon button | `CheckoutScreen.kt:110` | `contentDescription = null` |
-> | **#2** | Serious | `WCAG 2.5.5 / 2.5.8` | Touch target 32dp x 32dp below 48dp minimum | `CheckoutScreen.kt:205` | `32dp x 32dp` |
+> | **#2** | Serious | `Android 48dp / WCAG 2.5.5` | Touch target 32dp x 32dp below 48dp Android guideline (potential WCAG 2.5.5 AAA) | `CheckoutScreen.kt:205` | `32dp x 32dp` |
 > | **#3** | Serious | `WCAG 1.4.3` | Low text contrast (2.85:1 (#999999 on #FFFFFF)) | `CheckoutScreen.kt:293` | `2.85:1 (#999999 on #FFFFFF)` |
 > | **#4** | Serious | `WCAG 1.4.3` | Low text contrast (2.85:1 (#999999 on #FFFFFF)) | `activity_legacy_insurance.xml:69` | `2.85:1 (#999999 on #FFFFFF)` |
 > | **#5** | Critical | `WCAG 1.4.4` | Button label clipped at 200% system font scale | `CheckoutScreen.kt:309` | `Fixed height(48dp) at 200% font_scale` |
